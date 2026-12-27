@@ -39,9 +39,9 @@ pub fn ceil(x: f32) -> f32 {
 /// Rounds to the nearest integer, halves away from zero. Exact.
 ///
 /// ```
-/// assert_eq!(aurea_math::round(2.5), 3.0);
-/// assert_eq!(aurea_math::round(-2.5), -3.0);
-/// assert_eq!(aurea_math::floor(-1.5), -2.0);
+/// assert_eq!(mantissa::round(2.5), 3.0);
+/// assert_eq!(mantissa::round(-2.5), -3.0);
+/// assert_eq!(mantissa::floor(-1.5), -2.0);
 /// ```
 #[inline]
 pub fn round(x: f32) -> f32 {
@@ -104,8 +104,8 @@ pub fn div_euclid(x: f32, rhs: f32) -> f32 {
 /// Remainder of `x` divided by `rhs`, never negative.
 ///
 /// ```
-/// assert_eq!(aurea_math::rem_euclid(-7.0, 3.0), 2.0);
-/// assert_eq!(aurea_math::div_euclid(-7.0, 3.0), -3.0);
+/// assert_eq!(mantissa::rem_euclid(-7.0, 3.0), 2.0);
+/// assert_eq!(mantissa::div_euclid(-7.0, 3.0), -3.0);
 /// ```
 #[inline]
 pub fn rem_euclid(x: f32, rhs: f32) -> f32 {
@@ -117,8 +117,8 @@ pub fn rem_euclid(x: f32, rhs: f32) -> f32 {
 /// reciprocal. Within 1 ulp of `f32::powi` (tested against `std`).
 ///
 /// ```
-/// assert_eq!(aurea_math::powi(2.0, 10), 1024.0);
-/// assert_eq!(aurea_math::powi(2.0, -1), 0.5);
+/// assert_eq!(mantissa::powi(2.0, 10), 1024.0);
+/// assert_eq!(mantissa::powi(2.0, -1), 0.5);
 /// ```
 #[inline]
 pub fn powi(x: f32, n: i32) -> f32 {
@@ -128,8 +128,8 @@ pub fn powi(x: f32, n: i32) -> f32 {
 /// Square root, correctly rounded. `NaN` for negative input.
 ///
 /// ```
-/// assert_eq!(aurea_math::sqrt(2.0), 2f32.sqrt());
-/// assert!(aurea_math::sqrt(-1.0).is_nan());
+/// assert_eq!(mantissa::sqrt(2.0), 2f32.sqrt());
+/// assert!(mantissa::sqrt(-1.0).is_nan());
 /// ```
 #[cfg(target_arch = "x86_64")]
 #[inline]
@@ -160,8 +160,8 @@ pub fn sqrt(x: f32) -> f32 {
 /// `inf` if either input is infinite, even when the other is `NaN`.
 ///
 /// ```
-/// assert_eq!(aurea_math::hypot(3.0, 4.0), 5.0);
-/// assert_eq!(aurea_math::hypot(1e30, 0.0), 1e30);
+/// assert_eq!(mantissa::hypot(3.0, 4.0), 5.0);
+/// assert_eq!(mantissa::hypot(1e30, 0.0), 1e30);
 /// ```
 #[inline]
 pub fn hypot(x: f32, y: f32) -> f32 {

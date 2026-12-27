@@ -1,14 +1,14 @@
-//! Per-call cost of each `aurea-math` function next to the matching `std` call. Inputs are fixed
+//! Per-call cost of each `mantissa` function next to the matching `std` call. Inputs are fixed
 //! pseudo-random sets, and every result is fed to `black_box`. Each family prints an `f32` row
-//! set, then the same functions on `f64` from `aurea_math::double`.
+//! set, then the same functions on `f64` from `mantissa::double`.
 
-#![allow(clippy::absolute_paths)] // the bench sets `aurea_math::*` against `f32::*` in one table
+#![allow(clippy::absolute_paths)] // the bench sets `mantissa::*` against `f32::*` in one table
 
 use std::hint::black_box;
 use std::time::Instant;
 
-use aurea_math as m;
-use aurea_math::double as d;
+use mantissa as m;
+use mantissa::double as d;
 
 const SAMPLES: usize = 4096;
 const ROUNDS: u32 = 2000;
@@ -117,7 +117,7 @@ fn main() {
     let bases = pairs(14, (1e-3, 1e3), (-12.0, 12.0));
 
     println!("{:-<64}", "");
-    println!("f32 (aurea_math::*)");
+    println!("f32 (mantissa::*)");
     unary32("floor", &wide, m::floor, f32::floor);
     unary32("ceil", &wide, m::ceil, f32::ceil);
     unary32("round", &wide, m::round, f32::round);
@@ -170,7 +170,7 @@ fn main() {
     unary32("atanh", &small, m::atanh, f32::atanh);
 
     println!("{:-<64}", "");
-    println!("f64 (aurea_math::double::*)");
+    println!("f64 (mantissa::double::*)");
     unary64("floor", &wide, d::floor, f64::floor);
     unary64("ceil", &wide, d::ceil, f64::ceil);
     unary64("round", &wide, d::round, f64::round);

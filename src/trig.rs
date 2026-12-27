@@ -281,8 +281,8 @@ fn acos64(x: f64) -> f64 {
 /// `NaN` for infinite `x`.
 ///
 /// ```
-/// assert_eq!(aurea_math::sin(0.0), 0.0);
-/// assert!((aurea_math::sin(core::f32::consts::FRAC_PI_2) - 1.0).abs() < 1e-6);
+/// assert_eq!(mantissa::sin(0.0), 0.0);
+/// assert!((mantissa::sin(core::f32::consts::FRAC_PI_2) - 1.0).abs() < 1e-6);
 /// ```
 #[inline]
 pub fn sin(x: f32) -> f32 {
@@ -307,7 +307,7 @@ pub fn tan(x: f32) -> f32 {
 /// `(NaN, NaN)` for infinite `x`.
 ///
 /// ```
-/// let (s, c) = aurea_math::sin_cos(0.0);
+/// let (s, c) = mantissa::sin_cos(0.0);
 /// assert_eq!((s, c), (0.0, 1.0));
 /// ```
 #[inline]
@@ -323,7 +323,7 @@ pub fn sin_cos(x: f32) -> (f32, f32) {
 /// of `f32::atan2` (tested against `std`).
 ///
 /// ```
-/// let a = aurea_math::atan2(1.0, -1.0);
+/// let a = mantissa::atan2(1.0, -1.0);
 /// assert!((a - 3.0 * core::f32::consts::FRAC_PI_4).abs() < 1e-6);
 /// ```
 #[inline]

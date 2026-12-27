@@ -122,8 +122,8 @@ fn atanh64(x: f64) -> f64 {
 /// Hyperbolic sine. Within 1 ulp of `f32::sinh` (tested against `std`). `inf` for large `x`.
 ///
 /// ```
-/// assert_eq!(aurea_math::sinh(0.0), 0.0);
-/// assert!((aurea_math::sinh(1.0) - 1.1752012).abs() < 1e-6);
+/// assert_eq!(mantissa::sinh(0.0), 0.0);
+/// assert!((mantissa::sinh(1.0) - 1.1752012).abs() < 1e-6);
 /// ```
 #[inline]
 pub fn sinh(x: f32) -> f32 {

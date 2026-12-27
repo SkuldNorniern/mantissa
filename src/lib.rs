@@ -8,9 +8,9 @@
 //! correctly rounded.
 //!
 //! ```
-//! assert_eq!(aurea_math::sqrt(16.0), 4.0);
-//! assert_eq!(aurea_math::hypot(3.0, 4.0), 5.0);
-//! assert!((aurea_math::sin(0.5) - 0.5f32.sin()).abs() < 1e-6);
+//! assert_eq!(mantissa::sqrt(16.0), 4.0);
+//! assert_eq!(mantissa::hypot(3.0, 4.0), 5.0);
+//! assert!((mantissa::sin(0.5) - 0.5f32.sin()).abs() < 1e-6);
 //! ```
 
 #![no_std]
@@ -39,7 +39,7 @@ use round::{sqrt_soft, sqrt64_soft};
 /// `f64` versions of every function at the crate root, with the same names.
 ///
 /// ```
-/// use aurea_math::double;
+/// use mantissa::double;
 ///
 /// assert_eq!(double::floor(-1.5), -2.0);
 /// assert!((double::exp(1.0) - core::f64::consts::E).abs() < 1e-14);

@@ -234,8 +234,8 @@ fn powf64(x: f64, y: f64) -> f64 {
 /// `inf` or `0` past the `f32` range.
 ///
 /// ```
-/// assert_eq!(aurea_math::exp(0.0), 1.0);
-/// assert!((aurea_math::exp(1.0) - core::f32::consts::E).abs() < 1e-6);
+/// assert_eq!(mantissa::exp(0.0), 1.0);
+/// assert!((mantissa::exp(1.0) - core::f32::consts::E).abs() < 1e-6);
 /// ```
 #[inline]
 pub fn exp(x: f32) -> f32 {
@@ -257,8 +257,8 @@ pub fn exp_m1(x: f32) -> f32 {
 /// Natural logarithm. Within 1 ulp of `f32::ln` (tested against `std`). `NaN` below 0, `-inf` at 0.
 ///
 /// ```
-/// assert_eq!(aurea_math::ln(1.0), 0.0);
-/// assert!((aurea_math::ln(10.0) - 2.3025851).abs() < 1e-6);
+/// assert_eq!(mantissa::ln(1.0), 0.0);
+/// assert!((mantissa::ln(10.0) - 2.3025851).abs() < 1e-6);
 /// ```
 #[inline]
 pub fn ln(x: f32) -> f32 {
@@ -299,9 +299,9 @@ pub fn cbrt(x: f32) -> f32 {
 /// on finite operands (tested against `std`).
 ///
 /// ```
-/// assert_eq!(aurea_math::powf(-2.0, 3.0), -8.0);
-/// assert!((aurea_math::powf(2.0, 0.5) - 2f32.sqrt()).abs() < 1e-6);
-/// assert!(aurea_math::powf(-8.0, 0.5).is_nan());
+/// assert_eq!(mantissa::powf(-2.0, 3.0), -8.0);
+/// assert!((mantissa::powf(2.0, 0.5) - 2f32.sqrt()).abs() < 1e-6);
+/// assert!(mantissa::powf(-8.0, 0.5).is_nan());
 /// ```
 #[inline]
 pub fn powf(x: f32, y: f32) -> f32 {
