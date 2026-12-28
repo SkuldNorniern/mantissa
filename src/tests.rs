@@ -1,9 +1,9 @@
 extern crate std;
 
 use super::*;
-use std::eprintln;
 use std::f32::consts::PI;
 use std::vec::Vec;
+use std::{eprintln, format};
 
 fn ordered(v: f32) -> i64 {
     let bits = i64::from(v.to_bits());
@@ -793,6 +793,14 @@ fn f64_exp_and_logs_stay_within_bound() {
     assert!(double::ln(-1.0).is_nan());
     assert_eq!(double::ln(0.0), f64::NEG_INFINITY);
     assert_eq!(double::powf(-1.0, f64::INFINITY), 1.0);
+}
+
+#[test]
+fn log10_of_powers_of_ten_is_whole() {
+    for n in -307..=308i32 {
+        let x = format!("1e{n}").parse::<f64>().unwrap();
+        assert_eq!(double::log10(x), f64::from(n), "1e{n}");
+    }
 }
 
 #[test]
