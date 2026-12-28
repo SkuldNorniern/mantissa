@@ -302,7 +302,10 @@ fn ln1p_64(x: f64) -> f64 {
 #[inline]
 fn cbrt_normal(a: f64) -> f64 {
     const THIRD_BIAS: u64 = 715_093_535;
-    let mut y = f64::from_bits(((a.to_bits() >> 32) / 3 + THIRD_BIAS) << 32);
+    /// 2^33 / 3 rounded up. The product and shift is `/ 3` for 32 bits, and vectorizes on NEON too.
+    const THIRD: u64 = 0xaaaa_aaab;
+    let third = ((a.to_bits() >> 32) * THIRD) >> 33;
+    let mut y = f64::from_bits((third + THIRD_BIAS) << 32);
     for _ in 0..2 {
         let cube = y * y * y;
         y *= (cube + 2.0 * a) / (2.0 * cube + a);
@@ -397,10 +400,10 @@ pub fn log10(x: f32) -> f32 {
 /// Cube root. Within 2 ulp of `f32::cbrt` (tested against `std`).
 #[inline]
 pub fn cbrt(x: f32) -> f32 {
-    if x == 0.0 || !x.is_finite() {
-        return x;
-    }
-    super::copysign(narrow(cbrt_normal(f64::from(super::abs(x)))), x)
+    let a = f64::from(super::abs(x));
+    // these are their own cube root
+    let keeps = x == 0.0 || !x.is_finite();
+    super::copysign(narrow(pick(cbrt_normal(a), a, keeps)), x)
 }
 
 /// `f64` versions of the functions in this file.
