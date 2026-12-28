@@ -375,6 +375,23 @@ fn log10_64(x: f64) -> f64 {
     head * LOG10_E_HI + (head * LOG10_E_LO + tail * LOG10_E)
 }
 
+/// `ln x / ln base`, each in two parts.
+#[inline]
+fn log_base(x: f64, base: f64) -> f64 {
+    if !is_positive_finite(x) || !is_positive_finite(base) || base == 1.0 {
+        return ln64(x) / ln64(base);
+    }
+    let ((x, x_out), (base, base_out)) = (normalize(x), normalize(base));
+    let (top, top_tail) = ln_fine(x, x_out);
+    let (under, under_tail) = ln_fine(base, base_out);
+    let whole = under + under_tail;
+    let q = (top + top_tail) / whole;
+    // what `q` misses, the products of the upper halves are exact
+    let head = high(q);
+    let rest = (top - head * under) - (q - head) * under;
+    q + (rest + (top_tail - q * under_tail)) / whole
+}
+
 /// `ln(1 + x)`. Rounds `1 + x` once and corrects by the rounding error, so tiny `x` keeps its
 /// digits. `ln` is only given normal positive numbers.
 #[inline]
@@ -570,7 +587,9 @@ pub fn cbrt(x: f32) -> f32 {
 
 /// `f64` versions of the functions in this file.
 pub mod double {
-    use super::{cbrt64, exp2_64, exp10_64, exp64, expm1_64, ln1p_64, ln64, log2_64, log10_64};
+    use super::{
+        cbrt64, exp2_64, exp10_64, exp64, expm1_64, ln1p_64, ln64, log_base, log2_64, log10_64,
+    };
 
     /// `e` raised to `x`. Within 4 ulp of `f64::exp` (tested against `std`).
     #[inline]
@@ -608,10 +627,11 @@ pub mod double {
         ln1p_64(x)
     }
 
-    /// Logarithm in base `base`, as `ln(x) / ln(base)`. Within 8 ulp of `f64::log` (tested).
+    /// Logarithm in base `base`, whole where `x` is a whole power of it that `f64` holds. Within
+    /// 8 ulp of `f64::log` (tested), which is off by more than this one.
     #[inline]
     pub fn log(x: f64, base: f64) -> f64 {
-        ln64(x) / ln64(base)
+        log_base(x, base)
     }
 
     /// Base-2 logarithm. Within 4 ulp of `f64::log2` (tested against `std`).

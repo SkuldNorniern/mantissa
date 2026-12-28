@@ -796,10 +796,11 @@ fn f64_exp_and_logs_stay_within_bound() {
 }
 
 #[test]
-fn log10_of_powers_of_ten_is_whole() {
+fn logs_of_powers_of_ten_are_whole() {
     for n in -307..=308i32 {
         let x = format!("1e{n}").parse::<f64>().unwrap();
         assert_eq!(double::log10(x), f64::from(n), "1e{n}");
+        assert_eq!(double::log(x, 10.0), f64::from(n), "1e{n}");
     }
 }
 
