@@ -687,7 +687,7 @@ fn f64_trig_stays_within_bound() {
         );
         assert_within64(
             "f64 tan",
-            TRIG64_ULP,
+            TAN64_ULP,
             set.iter().map(|&x| (x, double::tan(x), x.tan())),
         );
     }
@@ -857,6 +857,8 @@ fn f64_powi_and_euclid_match_std() {
 
 /// Ulp bounds for the `f64` kernels, measured on the sweeps above.
 const TRIG64_ULP: u64 = 4;
+/// `tan` is up to 4 off, and the `std` of macOS up to 1 the other way.
+const TAN64_ULP: u64 = 5;
 const EXP64_ULP: u64 = 4;
 const POW64_ULP: u64 = 2;
 const ATAN64_ULP: u64 = 3;

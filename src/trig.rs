@@ -536,7 +536,7 @@ pub mod double {
         sin_cos64(x).1
     }
 
-    /// Tangent of `x` radians. Within 4 ulp of `f64::tan` on every finite input (tested).
+    /// Tangent of `x` radians. Within 5 ulp of `f64::tan` on every finite input (tested).
     #[inline]
     pub fn tan(x: f64) -> f64 {
         let (s, c) = sin_cos64(x);
