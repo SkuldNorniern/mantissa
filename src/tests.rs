@@ -107,7 +107,7 @@ fn dense_finite() -> impl Iterator<Item = f32> {
 
 /// About a million bit patterns per sign, covering all exponents.
 fn dense_bits64() -> impl Iterator<Item = f64> {
-    (0..u64::MAX).step_by(1 << 44).map(f64::from_bits)
+    (0..1u64 << 20).map(|i| f64::from_bits(i << 44))
 }
 
 fn dense_finite64() -> impl Iterator<Item = f64> {
