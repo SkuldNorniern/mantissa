@@ -12,8 +12,10 @@
 
 use super::{map, map_blocks, over_slices};
 use crate as one;
+use crate::erf::long as erf_long;
 use crate::exp::long as exp_long;
 use crate::hyp::long as hyp_long;
+use crate::trig::long as trig_long;
 use crate::trig::{cos_fast, is_fast, sin_fast};
 
 /// `long` on every value, it gives the same bits as the function for one number.
@@ -57,9 +59,9 @@ over_slices! {
     /// Base-10 logarithm of each value.
     log10: map_long(exp_long::log10);
     /// Cube root of each value.
-    cbrt: map;
+    cbrt: map_long(exp_long::cbrt);
     /// Arc tangent of each value.
-    atan: map;
+    atan: map_long(trig_long::atan);
     /// Hyperbolic sine of each value.
     sinh: map_long(hyp_long::sinh);
     /// Hyperbolic cosine of each value.
@@ -67,9 +69,9 @@ over_slices! {
     /// Hyperbolic tangent of each value.
     tanh: map_long(hyp_long::tanh);
     /// Error function of each value.
-    erf: map;
+    erf: map_long(erf_long::erf);
     /// `1 - erf(x)` of each value.
-    erfc: map;
+    erfc: map_long(erf_long::erfc);
     /// Sine of each value, in radians.
     sin: map_near(sin_fast);
     /// Cosine of each value, in radians.

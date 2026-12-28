@@ -12,8 +12,8 @@ use core::f64::consts::{LN_2, LOG2_10, LOG2_E, LOG10_2, LOG10_E};
 use core::ops::Range;
 
 use super::table::{
-    EXP_FIT, EXP_FIT_SHORT, LOG_FIT, LOG_FIT_SHORT, exp_fine, exp2_table, exp2m1_table, ln_fine,
-    log2_table, rounds_clearly,
+    EXP_FIT, EXP_FIT_SHORT, LOG_FIT, LOG_FIT_SHORT, cbrt_table, exp_fine, exp2_table, exp2m1_table,
+    ln_fine, log2_table, rounds_clearly,
 };
 use super::{high, narrow, pick, poly};
 
@@ -145,9 +145,25 @@ fn exp2_rare(x: f64) -> f32 {
     exp2_narrow(x)
 }
 
+/// `e^x` for |x| up to 708.
+#[inline]
+pub(crate) fn exp64_near(x: f64) -> f64 {
+    let (shifted, r) = reduce(x);
+    (1.0 + expm1_near(r)) * pow2(shifted)
+}
+
+/// Whether `exp64_near` takes `x`: its result and the power of two in it are normal.
+#[inline]
+pub(crate) fn is_exp64_near(x: f64) -> bool {
+    x.abs() <= 708.0
+}
+
 /// `e^x` in `f64`.
 #[inline]
 fn exp64(x: f64) -> f64 {
+    if is_exp64_near(x) {
+        return exp64_near(x);
+    }
     let (shifted, r) = reduce(limit(x, -746.0, 710.0));
     scale(1.0 + expm1_near(r), shifted.to_bits())
 }
@@ -167,9 +183,25 @@ fn reduce2(x: f64) -> (f64, f64) {
     (shifted, x - (shifted - MAGIC))
 }
 
+/// `2^x` for |x| up to 1022.
+#[inline]
+pub(crate) fn exp2_64_near(x: f64) -> f64 {
+    let (shifted, f) = reduce2(x);
+    (1.0 + expm1_near(f * LN_2)) * pow2(shifted)
+}
+
+/// Whether `exp2_64_near` takes `x`.
+#[inline]
+pub(crate) fn is_exp2_64_near(x: f64) -> bool {
+    x.abs() <= 1022.0
+}
+
 /// `2^x` in `f64`.
 #[inline]
 fn exp2_64(x: f64) -> f64 {
+    if is_exp2_64_near(x) {
+        return exp2_64_near(x);
+    }
     let (shifted, f) = reduce2(limit(x, -1076.0, 1024.0));
     scale(1.0 + expm1_near(f * LN_2), shifted.to_bits())
 }
@@ -305,11 +337,11 @@ pub(crate) fn ln_short(x: f64) -> f64 {
 /// From here up `1 + x` is exact in `f64` for an `f32` `x`, below it `ln(1 + x)` rounds to `x`.
 const TINY: f64 = 1.0 / 536_870_912.0;
 
-/// Rounds `y`, which is off by less than 2^-41, or takes `long(x)` where that may round elsewhere.
+/// Rounds `y`, which is off by less than 2^-39, or takes `long(x)` where that may round elsewhere.
 #[inline]
 pub(crate) fn settle(y: f64, x: f64, long: fn(f64) -> f32) -> f32 {
-    /// 2^-40 or more.
-    const MARGIN: u64 = 1 << 13;
+    /// 2^-38 or more.
+    const MARGIN: u64 = 1 << 15;
     /// Smaller results round at another place.
     const NORMAL: f64 = 1.2e-38;
     if rounds_clearly(y, MARGIN) && y.abs() > NORMAL {
@@ -448,33 +480,53 @@ fn cbrt_normal(a: f64) -> f64 {
     y
 }
 
-/// Cube root in `f64`: one more Newton step, written so it cannot overflow.
+/// Cube root where `is_cbrt64_near`: one more Newton step.
+#[inline]
+pub(crate) fn cbrt64_near(x: f64) -> f64 {
+    let a = x.abs();
+    let y = cbrt_normal(a);
+    super::round::double::copysign(y + (a / (y * y) - y) / 3.0, x)
+}
+
+/// Whether `cbrt64_near` takes `x`: the cubes in it need room on both ends.
+#[inline]
+pub(crate) fn is_cbrt64_near(x: f64) -> bool {
+    let a = x.abs();
+    // both are looked at, so a loop vectorizes
+    (a > 1e-290) & (a < 1e290)
+}
+
+/// Cube root in `f64`.
 #[inline]
 fn cbrt64(x: f64) -> f64 {
-    /// 2^-18, the cube root of 2^-54.
-    const TWO_M18: f64 = 1.0 / 262_144.0;
-    if x == 0.0 || !x.is_finite() {
-        return x;
-    }
-    let (a, extra) = normalize(x.abs());
-    // a third of the way into range, so the cubes in the steps stay finite
-    let (a, back) = if a > 1e300 {
-        (a / TWO_54, 1.0 / TWO_M18)
+    /// 2^18, the cube root of 2^54.
+    const TWO_18: f64 = 262_144.0;
+    if is_cbrt64_near(x) {
+        cbrt64_near(x)
+    } else if x == 0.0 || !x.is_finite() {
+        x
+    } else if x.abs() < 1.0 {
+        cbrt64_near(x * TWO_54) / TWO_18
     } else {
-        (a, 1.0)
-    };
-    let mut y = cbrt_normal(a);
-    y += (a / (y * y) - y) / 3.0;
-    y *= if extra == 0.0 { back } else { TWO_M18 };
-    super::round::double::copysign(y, x)
+        cbrt64_near(x / TWO_54) * TWO_18
+    }
 }
 
 /// The forms without a table, for loops. They take a widened `f32` and give the same bits as the
 /// function for one number.
 pub(crate) mod long {
     use super::{LOG2_10, LOG2_E, LOG10_E};
-    use super::{exp2_narrow, expm1_long, ln_long, log_or_edge, log2_near, narrow, pick};
+    use super::{
+        cbrt_normal, exp2_narrow, expm1_long, ln_long, log_or_edge, log2_near, narrow, pick,
+    };
     use crate::copysign;
+
+    #[inline]
+    pub(crate) fn cbrt(x: f64) -> f32 {
+        let a = x.abs();
+        let keeps = x == 0.0 || !x.is_finite();
+        copysign(narrow(pick(cbrt_normal(a), a, keeps)), narrow(x))
+    }
 
     #[inline]
     pub(crate) fn exp(x: f64) -> f32 {
@@ -591,13 +643,14 @@ pub fn log10(x: f32) -> f32 {
     log_single(f64::from(x), LOG10_2, long::log10)
 }
 
-/// Cube root. Within 2 ulp of `f32::cbrt` (tested against `std`).
+/// Cube root. Within 1 ulp.
 #[inline]
 pub fn cbrt(x: f32) -> f32 {
     let a = f64::from(super::abs(x));
-    // these are their own cube root
-    let keeps = x == 0.0 || !x.is_finite();
-    super::copysign(narrow(pick(cbrt_normal(a), a, keeps)), x)
+    if x == 0.0 || !x.is_finite() {
+        return x;
+    }
+    super::copysign(settle(cbrt_table(a), a, long::cbrt), x)
 }
 
 /// `f64` versions of the functions in this file.

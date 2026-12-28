@@ -14,6 +14,7 @@ use core::f64::consts::{FRAC_1_PI, FRAC_2_PI, FRAC_PI_2, FRAC_PI_4, PI};
 use core::ops::Range;
 
 use super::exp::settle;
+use super::table::{acos_table, asin_table, atan_table};
 use super::{narrow, pick, poly};
 
 /// 1.5 * 2^52, see `exp.rs`.
@@ -117,19 +118,7 @@ const ATAN64: [f64; 11] = [
     0.03807834798658219,
     -0.01792230732045719,
 ];
-/// `P` in `asin t = t + t^3 P(t^2)` on |t| <= 1/2, relative error 2^-43.9.
-const ASIN32: [f64; 9] = [
-    0.16666666669695757,
-    0.07499999525595694,
-    0.04464311247030908,
-    0.030375233205075926,
-    0.022471303049238417,
-    0.016477794659596066,
-    0.01863008960758965,
-    -0.0028574824347684757,
-    0.031958516330247065,
-];
-/// As `ASIN32`, relative error 2^-59.8.
+/// `P` in `asin t = t + t^3 P(t^2)` on |t| <= 1/2, relative error 2^-59.8.
 const ASIN64: [f64; 13] = [
     0.16666666666666763,
     0.07499999999970258,
@@ -364,10 +353,27 @@ fn sin_cos64(x: f64) -> (f64, f64) {
     sin_cos_by(x, &SIN64, &COS64)
 }
 
-/// Splits the angle of `y / x`, both from 0 up, into `quarters * pi/4 + atan(t)` with |t| at most
-/// tan(pi/8). Divides once: the numerator and divisor are picked first.
+/// What to multiply `y` and `x` by for the two sides of the ratio, and the quarters of pi/2 to add:
+/// `y / x`, `(y - x) / (y + x)` and `-x / y`.
+const RATIOS: [[f64; 5]; 3] = [
+    [1.0, 0.0, 0.0, 1.0, 0.0],
+    [1.0, -1.0, 1.0, 1.0, 1.0],
+    [0.0, -1.0, 1.0, 0.0, 2.0],
+];
+
+/// Splits the angle of `(x, y)`, both from 0 up to 1e300, into `quarters * pi/4` and the arc
+/// tangent of a ratio within sqrt2 - 1. From a table, as a choice by comparison is compiled into a
+/// jump, and the jump is as good as random.
 #[inline]
 fn atan_ratio(y: f64, x: f64) -> (f64, f64) {
+    let zone = usize::from(y > TAN_PI_8 * x) + usize::from(y > TAN_3PI_8 * x);
+    let [y_up, x_up, y_down, x_down, quarters] = RATIOS[zone];
+    (quarters, (y * y_up + x * x_up) / (y * y_down + x * x_down))
+}
+
+/// `atan_ratio` for loops, where masks do better.
+#[inline]
+fn atan_ratio_long(y: f64, x: f64) -> (f64, f64) {
     let steep = y > TAN_3PI_8 * x;
     let middle = !steep && y > TAN_PI_8 * x;
     let num = pick(pick(y, y - x, middle), -x, steep);
@@ -376,17 +382,32 @@ fn atan_ratio(y: f64, x: f64) -> (f64, f64) {
     (quarters, num / den)
 }
 
+/// The angle of `(x, y)` from the `(quarters, t)` of its sides.
 #[inline]
-fn atan2_by<const N: usize>(y: f64, x: f64, coeffs: &[f64; N]) -> f64 {
-    let (quarters, t) = atan_ratio(y.abs(), x.abs());
+fn atan2_by<const N: usize>(y: f64, x: f64, (quarters, t): (f64, f64), coeffs: &[f64; N]) -> f64 {
     let z = t * t;
-    let (quarters, t) = if x.is_sign_negative() {
-        (4.0 - quarters, -t)
-    } else {
-        (quarters, t)
-    };
+    let quarters = pick(quarters, 4.0 - quarters, x.is_sign_negative());
+    let t = flip(t, x.is_sign_negative());
     let rest = t * z * poly(z, coeffs) + quarters * (0.5 * PIO2_TAIL);
     flip(quarters * FRAC_PI_4 + (t + rest), y.is_sign_negative())
+}
+
+/// `atan2` with the digits an `f32` needs, for one call. Not for both 0 or both infinite.
+#[inline]
+fn atan2_short(y: f64, x: f64) -> f64 {
+    /// Where to start from and which way, by `y > x` and by `x` below 0.
+    const FROM: [(f64, f64); 4] = [(0.0, 1.0), (FRAC_PI_2, -1.0), (PI, -1.0), (FRAC_PI_2, 1.0)];
+    let (a, b) = (y.abs(), x.abs());
+    let (less, more) = (if a < b { a } else { b }, if a > b { a } else { b });
+    let (start, way) = FROM[usize::from(a > b) + 2 * usize::from(x.is_sign_negative())];
+    flip(start + way * atan_table(less / more), y.is_sign_negative())
+}
+
+/// `x` up to 1e300 either way. That close to infinite no angle changes.
+#[inline]
+fn capped(x: f64) -> f64 {
+    let a = x.abs();
+    if a > 1e300 { 1e300 } else { a }
 }
 
 /// `atan2` where the ratio is not a number: both zero, both infinite, or `NaN`.
@@ -417,52 +438,72 @@ fn atan2_64(y: f64, x: f64) -> f64 {
         return atan2_edge(y, x);
     }
     if SAFE.contains(&y.abs()) && SAFE.contains(&x.abs()) {
-        return atan2_by(y, x, &ATAN64);
+        return atan2_by(y, x, atan_ratio(y.abs(), x.abs()), &ATAN64);
     }
     // the angle only needs the ratio
     let z = y.abs() / x.abs();
-    atan2_by(
-        super::round::double::copysign(z, y),
-        super::round::double::copysign(1.0, x),
-        &ATAN64,
-    )
+    atan2_by(y, x, atan_ratio(capped(z), 1.0), &ATAN64)
 }
 
 /// `atan x`, with 1 as the other side.
 #[inline]
 fn atan_by<const N: usize>(x: f64, coeffs: &[f64; N]) -> f64 {
-    atan2_by(x, 1.0, coeffs)
+    atan2_by(x, 1.0, atan_ratio(capped(x), 1.0), coeffs)
 }
 
-/// The arc sine of `a` up to 1/2. Above that, `true` and the arc sine of `sqrt((1 - a) / 2)`, as
-/// `asin a = pi/2 - 2 asin(sqrt((1 - a) / 2))`.
-#[inline]
-fn asin_near<const N: usize>(a: f64, coeffs: &[f64; N]) -> (bool, f64) {
-    let far = a > 0.5;
-    let half = 0.5 * (1.0 - a);
-    let z = pick(a * a, half, far);
-    let t = pick(a, super::round::sqrt64(half), far);
-    (far, t + t * z * poly(z, coeffs))
+/// `atan` for loops, the same bits.
+pub(crate) mod long {
+    use super::{ATAN32, ATAN64, atan_ratio_long, atan2_by, narrow};
+
+    #[inline]
+    pub(crate) fn atan(x: f64) -> f32 {
+        narrow(atan2_by(x, 1.0, atan_ratio_long(x.abs(), 1.0), &ATAN32))
+    }
+
+    #[inline]
+    pub(crate) fn atan64(x: f64) -> f64 {
+        atan2_by(x, 1.0, atan_ratio_long(x.abs(), 1.0), &ATAN64)
+    }
 }
+
+/// The arc sine of `a` up to 1/2. Above that, 1 and the arc sine of `sqrt((1 - a) / 2)`, as
+/// `asin a = pi/2 - 2 asin(sqrt((1 - a) / 2))`. For `a` from 2^-500.
+#[inline]
+fn asin_near<const N: usize>(a: f64, coeffs: &[f64; N]) -> (usize, f64) {
+    let (square, half) = (a * a, 0.5 * (1.0 - a));
+    // they cross at 1/2, so the smaller one is the right one. The root of a square is exact
+    let z = if square < half { square } else { half };
+    let t = super::round::sqrt64(z);
+    (usize::from(a > 0.5), t + t * z * poly(z, coeffs))
+}
+
+/// `asin x` rounds to `x` below.
+const TINY: f64 = 1e-100;
 
 #[inline]
 fn asin_by<const N: usize>(x: f64, coeffs: &[f64; N]) -> f64 {
+    /// Where to start, what to multiply by, and the rest of the start.
+    const FROM: [(f64, f64, f64); 2] = [(0.0, 1.0, 0.0), (FRAC_PI_2, -2.0, PIO2_TAIL)];
+    if x.abs() < TINY {
+        return x;
+    }
     let (far, near) = asin_near(x.abs(), coeffs);
-    let a = pick(near, FRAC_PI_2 - (2.0 * near - PIO2_TAIL), far);
-    super::round::double::copysign(a, x)
+    let (start, times, tail) = FROM[far];
+    super::round::double::copysign(start + (times * near + tail), x)
 }
 
 #[inline]
 fn acos_by<const N: usize>(x: f64, coeffs: &[f64; N]) -> f64 {
+    /// As in `asin_by`, the last two for `x` below 0.
+    const FROM: [(f64, f64, f64); 4] = [
+        (FRAC_PI_2, -1.0, PIO2_TAIL),
+        (0.0, 2.0, 0.0),
+        (FRAC_PI_2, 1.0, PIO2_TAIL),
+        (PI, -2.0, 2.0 * PIO2_TAIL),
+    ];
     let (far, near) = asin_near(x.abs(), coeffs);
-    let negative = x.is_sign_negative();
-    // from 0 or pi where far, else from pi/2
-    let start = pick(FRAC_PI_2, pick(0.0, PI, negative), far);
-    let tail = pick(PIO2_TAIL, pick(0.0, 2.0 * PIO2_TAIL, negative), far);
-    let off = pick(near, 2.0 * near, far);
-    // up from 0 and from pi/2 below 0, else down
-    let off = flip(off, far == negative);
-    start + (off + tail)
+    let (start, times, tail) = FROM[far + 2 * usize::from(x.is_sign_negative())];
+    start + (times * near + tail)
 }
 
 /// Sine of `x` radians. Within 1 ulp of `f32::sin` on every finite input (tested against `std`).
@@ -536,7 +577,7 @@ pub fn atan2(y: f32, x: f32) -> f32 {
     narrow(if is_edge(y, x) {
         atan2_edge(y, x)
     } else {
-        atan2_by(y, x, &ATAN32)
+        atan2_short(y, x)
     })
 }
 
@@ -544,20 +585,29 @@ pub fn atan2(y: f32, x: f32) -> f32 {
 /// outside [-1, 1].
 #[inline]
 pub fn asin(x: f32) -> f32 {
-    narrow(asin_by(f64::from(x), &ASIN32))
+    let x = f64::from(x);
+    narrow(super::round::double::copysign(asin_table(x.abs()), x))
 }
 
 /// Arc cosine, in radians. Within 1 ulp of `f32::acos` on [-1, 1] (tested against `std`). `NaN`
 /// outside [-1, 1].
 #[inline]
 pub fn acos(x: f32) -> f32 {
-    narrow(acos_by(f64::from(x), &ASIN32))
+    let x = f64::from(x);
+    let near = acos_table(x.abs());
+    // `pi - near` below 0
+    let start = pick(0.0, PI, x.is_sign_negative());
+    narrow(start + flip(near, x.is_sign_negative()))
 }
 
 /// Arc tangent, in radians. Within 1 ulp of `f32::atan` (tested against `std`).
 #[inline]
 pub fn atan(x: f32) -> f32 {
-    narrow(atan_by(f64::from(x), &ATAN32))
+    let x = f64::from(x);
+    if x.is_nan() {
+        return f32::NAN;
+    }
+    settle(atan2_short(x, 1.0), x, long::atan)
 }
 
 /// `f64` versions of the functions in this file.

@@ -4,8 +4,10 @@
 //! `t = (x - c) / (x + c)` folds the long tail into [-1, 1]. All are Remez fits, a short set for
 //! `f32` and a longer one for `f64`.
 
-use super::exp::{exp_times, exp2_short};
+use super::exp::{exp_times, exp2_short, settle};
+use super::table::{EXP_FIT, erf_table, exp2_table};
 use super::{high, narrow, pick, poly};
+use crate::round::double::copysign;
 use core::f64::consts::LOG2_E;
 
 /// Where the two forms meet.
@@ -91,16 +93,22 @@ fn tail_factor<const N: usize>(x: f64, center: f64, coeffs: &[f64; N]) -> f64 {
     poly((x - center) / (x + center), coeffs) / (1.0 + 2.0 * x)
 }
 
+/// `erfc x` for x from 3/4 to 10.2, with the digits an `f32` needs.
+#[inline]
+fn far_short(x: f64, exp2: fn(f64) -> f64) -> f64 {
+    exp2(x * x * -LOG2_E) * tail_factor(x, FAR32_CENTER, &FAR32)
+}
+
 /// `(erf |x|, erfc |x|)` for the `f32` functions. Both forms run and one is picked, so a loop
 /// vectorizes.
 #[inline]
-fn both_short(x: f32) -> (f64, f64) {
+fn both_short(x: f64) -> (f64, f64) {
     /// `erfc` rounds to 0 from here.
     const END: f64 = 10.2;
-    let a = f64::from(super::abs(x));
+    let a = x.abs();
     let a = if a > END { END } else { a };
     let near = erf_near(a, &NEAR32);
-    let far = exp2_short(a * a * -LOG2_E) * tail_factor(a, FAR32_CENTER, &FAR32);
+    let far = far_short(a, exp2_short);
     let is_far = a > NEAR;
     (pick(near, 1.0 - far, is_far), pick(1.0 - near, far, is_far))
 }
@@ -114,7 +122,33 @@ fn both_short(x: f32) -> (f64, f64) {
 /// ```
 #[inline]
 pub fn erf(x: f32) -> f32 {
-    super::copysign(narrow(both_short(x).0), x)
+    /// It rounds to 1 before this.
+    const END: f64 = 3.93;
+    let a = f64::from(super::abs(x));
+    let y = if a < END {
+        settle(erf_table(a), a, long::erf)
+    } else {
+        long::erf(a)
+    };
+    super::copysign(y, x)
+}
+
+/// The forms without a table, for loops.
+pub(crate) mod long {
+    use super::{both_short, narrow, pick};
+    use crate::copysign;
+
+    #[inline]
+    pub(crate) fn erf(x: f64) -> f32 {
+        let y = narrow(both_short(x).0);
+        copysign(y, narrow(x))
+    }
+
+    #[inline]
+    pub(crate) fn erfc(x: f64) -> f32 {
+        let (erf, erfc) = both_short(x);
+        narrow(pick(erfc, 1.0 + erf, x < 0.0))
+    }
 }
 
 /// `1 - erf(x)`, accurate where `erf` is near 1. Within 1 ulp.
@@ -125,8 +159,18 @@ pub fn erf(x: f32) -> f32 {
 /// ```
 #[inline]
 pub fn erfc(x: f32) -> f32 {
-    let (erf, erfc) = both_short(x);
-    narrow(pick(erfc, 1.0 + erf, x < 0.0))
+    /// It rounds to 0 from here.
+    const END: f64 = 10.2;
+    /// From here down it rounds to 2.
+    const LOW: f64 = -3.93;
+    let x = f64::from(x);
+    if x > NEAR && x < END {
+        settle(far_short(x, |y| exp2_table(y, &EXP_FIT)), x, long::erfc)
+    } else if x > LOW && x <= NEAR {
+        settle(1.0 - copysign(erf_table(x.abs()), x), x, long::erfc)
+    } else {
+        long::erfc(x)
+    }
 }
 
 /// `erfc x` for x above 3/4.
