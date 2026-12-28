@@ -10,7 +10,7 @@
 //! `TWO_OVER_PI` is floor(2/pi * 2^1280) as little-endian 64-bit limbs. The
 //! polynomials are Remez fits, a short set for `f32` and a longer one for `f64`.
 
-use core::f64::consts::{FRAC_2_PI, FRAC_PI_2, FRAC_PI_4, PI};
+use core::f64::consts::{FRAC_1_PI, FRAC_2_PI, FRAC_PI_2, FRAC_PI_4, PI};
 use core::ops::Range;
 
 use super::{narrow, pick, poly};
@@ -54,6 +54,15 @@ const SIN32: [f64; 5] = [
     -0.00019841263824066341,
     2.755535796978309e-06,
     -2.476166688990557e-08,
+];
+/// `P` for `sin` on the wider |r| <= pi/2.
+const SIN32_WIDE: [f64; 6] = [
+    -0.16666666666504504,
+    0.008333333321081049,
+    -0.00019841266728465768,
+    2.7556953001718334e-06,
+    -2.5030192526034454e-08,
+    1.540946380266038e-10,
 ];
 /// As `SIN32`, relative error 2^-58.
 const SIN64: [f64; 6] = [
@@ -152,8 +161,13 @@ const PRODUCT_LIMBS: usize = 21;
 fn reduce_fast(x: f64) -> (f64, u64) {
     let shifted = x * FRAC_2_PI + MAGIC;
     let kf = shifted - MAGIC;
-    let r = (((x - kf * PIO2_1) - kf * PIO2_2) - kf * PIO2_3) - kf * PIO2_4;
-    (r, shifted.to_bits())
+    (less_quarters(x, kf), shifted.to_bits())
+}
+
+/// `x - q * pi/2` for whole `q` up to 2^19 either way.
+#[inline]
+fn less_quarters(x: f64, q: f64) -> f64 {
+    (((x - q * PIO2_1) - q * PIO2_2) - q * PIO2_3) - q * PIO2_4
 }
 
 /// `bits [pos, pos + 64)` of the little-endian multi-limb integer `limbs`.
@@ -269,6 +283,37 @@ fn sin_cos_by<const S: usize, const C: usize>(
 #[inline]
 fn sin_cos_short(x: f32) -> (f64, f64) {
     sin_cos_by(f64::from(x), &SIN32, &COS32)
+}
+
+/// `sin x` for |x| up to `FAST_LIMIT`, for an `f32` result. From the nearest multiple of pi, so
+/// there is one polynomial and no quadrant to pick.
+#[inline]
+pub(crate) fn sin_fast(x: f32) -> f32 {
+    let x = f64::from(x);
+    let shifted = x * FRAC_1_PI + MAGIC;
+    let r = less_quarters(x, 2.0 * (shifted - MAGIC));
+    narrow(flip(sin_kernel(r, &SIN32_WIDE), shifted.to_bits() & 1 == 1))
+}
+
+/// As `sin_fast`, from the nearest odd multiple of pi/2.
+#[inline]
+pub(crate) fn cos_fast(x: f32) -> f32 {
+    let x = f64::from(x);
+    let shifted = (x * FRAC_1_PI - 0.5) + MAGIC;
+    let r = less_quarters(x, 2.0 * (shifted - MAGIC) + 1.0);
+    narrow(flip(sin_kernel(r, &SIN32_WIDE), shifted.to_bits() & 1 == 0))
+}
+
+/// Whether `sin_fast` and `cos_fast` take `x`.
+#[inline]
+pub(crate) fn is_fast(x: f32) -> bool {
+    f64::from(super::abs(x)) <= FAST_LIMIT
+}
+
+#[cold]
+fn sin_cos_large(x: f32) -> (f32, f32) {
+    let (s, c) = sin_cos_short(x);
+    (narrow(s), narrow(c))
 }
 
 #[inline]
@@ -389,14 +434,22 @@ fn acos_by<const N: usize>(x: f64, coeffs: &[f64; N]) -> f64 {
 /// ```
 #[inline]
 pub fn sin(x: f32) -> f32 {
-    narrow(sin_cos_short(x).0)
+    if is_fast(x) {
+        sin_fast(x)
+    } else {
+        sin_cos_large(x).0
+    }
 }
 
 /// Cosine of `x` radians. Within 1 ulp of `f32::cos` on every finite input (tested against `std`).
 /// `NaN` for infinite `x`.
 #[inline]
 pub fn cos(x: f32) -> f32 {
-    narrow(sin_cos_short(x).1)
+    if is_fast(x) {
+        cos_fast(x)
+    } else {
+        sin_cos_large(x).1
+    }
 }
 
 /// Tangent of `x` radians. Within 1 ulp of `f32::tan` on every finite input (tested against `std`).
