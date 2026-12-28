@@ -10,6 +10,7 @@
 
 use core::f64::consts::{LN_2, LOG2_10, LOG2_E, LOG10_E};
 
+use super::pow::ln_pair;
 use super::{high, narrow, pick, poly};
 
 pub(crate) const LN2_HI: f64 = 0.6931471803691238;
@@ -283,6 +284,20 @@ fn log2_64(x: f64) -> f64 {
     (k + extra) + (f - ln1p_gap(f)) * LOG2_E
 }
 
+/// `log10 x` in `f64`, from `ln x` in two parts. Exact for powers of ten.
+#[inline]
+fn log10_64(x: f64) -> f64 {
+    /// log10 e cut to 26 bits, and the rest.
+    const LOG10_E_HI: f64 = 0.4342944771051407;
+    const LOG10_E_LO: f64 = 4.798111141615973e-09;
+    if !is_positive_finite(x) {
+        return log_or_edge(x, x);
+    }
+    let (x, extra) = normalize(x);
+    let (head, tail) = ln_pair(x, extra);
+    head * LOG10_E_HI + (head * LOG10_E_LO + tail * LOG10_E)
+}
+
 /// `ln(1 + x)`. Rounds `1 + x` once and corrects by the rounding error, so tiny `x` keeps its
 /// digits. `ln` is only given normal positive numbers.
 #[inline]
@@ -429,9 +444,7 @@ pub fn cbrt(x: f32) -> f32 {
 
 /// `f64` versions of the functions in this file.
 pub mod double {
-    use core::f64::consts::LOG10_E;
-
-    use super::{cbrt64, exp2_64, exp10_64, exp64, expm1_64, ln1p_64, ln64, log2_64};
+    use super::{cbrt64, exp2_64, exp10_64, exp64, expm1_64, ln1p_64, ln64, log2_64, log10_64};
 
     /// `e` raised to `x`. Within 4 ulp of `f64::exp` (tested against `std`).
     #[inline]
@@ -481,10 +494,11 @@ pub mod double {
         log2_64(x)
     }
 
-    /// Base-10 logarithm. Within 4 ulp of `f64::log10` (tested against `std`).
+    /// Base-10 logarithm. Exact for powers of ten, else within 2 ulp of `f64::log10` (tested against
+    /// `std`).
     #[inline]
     pub fn log10(x: f64) -> f64 {
-        ln64(x) * LOG10_E
+        log10_64(x)
     }
 
     /// Cube root. Within 4 ulp of `f64::cbrt` (tested against `std`).
