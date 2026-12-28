@@ -11,7 +11,7 @@ assert_eq!(mantissa::erf(0.0), 0.0);
 
 ## Slices
 
-`slice` has the `f32` functions over a whole slice, in place:
+`slice` has the `f32` functions over a whole slice, in place, and `double::slice` most of the `f64` ones:
 
 ```rust
 let mut xs = [0.0, 1.0, 2.0];
@@ -23,37 +23,37 @@ assert_eq!(xs, [1.0, 2.0, 4.0]);
 - ARM64: NEON
 - others: what the build has turned on, such as `simd128` for wasm
 
-`sqrt`, `floor`, `ceil`, `round` and `trunc` are there too, 0.05 ns on AVX-512 and 0.2 to 0.5 on SSE2.
+`sqrt`, `floor`, `ceil`, `round` and `trunc` are there too, 0.06 ns per `f32` on AVX-512 and 0.2 to 0.5 on SSE2.
 
 Results are the same bits on all of them, and the same as one call at a time.
 
 ## Speed
 
-ns per `f32`, lower is better. The first four are `mantissa::slice`, `std` and `libm` run in a loop:
+ns per number, lower is better. The first four are slices, the last three are one call at a time:
 
-| | SSE2 | AVX | AVX2 | AVX-512 | `std` | `libm` crate |
-|---|---|---|---|---|---|---|
-| `exp` | 1.2 | 0.7 | 0.6 | 0.4 | 1.1 | 2.8 |
-| `ln` | 1.4 | 0.8 | 0.7 | 0.4 | 1.5 | 2.4 |
-| `sin` | 1.1 | 0.6 | 0.6 | 0.3 | 2.9 | 1.7 |
-| `tanh` | 1.7 | 1.0 | 0.9 | 0.5 | 4.7 | 5.9 |
-| `atan` | 2.1 | 1.0 | 1.1 | 0.6 | 2.6 | 2.0 |
-| `cbrt` | 1.4 | 0.9 | 0.8 | 0.4 | 4.8 | 2.3 |
-| `erf` | 3.4 | 1.8 | 1.8 | 0.9 | - | 6.3 |
+| `f32` | SSE2 | AVX | AVX2 | AVX-512 | one call | `std` | `libm` crate |
+|---|---|---|---|---|---|---|---|
+| `exp` | 1.3 | 0.7 | 0.7 | 0.4 | 1.8 | 1.2 | 3.7 |
+| `ln` | 1.4 | 0.8 | 0.7 | 0.4 | 2.2 | 1.7 | 2.9 |
+| `sin` | 1.2 | 0.7 | 0.6 | 0.4 | 4.4 | 8.5 | 10 |
+| `tanh` | 1.7 | 1.0 | 1.0 | 0.5 | 3.6 | 6.1 | 10 |
+| `atan` | 2.0 | 0.9 | 0.9 | 0.5 | 5.5 | 7.9 | 7.4 |
+| `cbrt` | 1.4 | 0.9 | 0.7 | 0.4 | 3.1 | 12 | 2.8 |
+| `erf` | 3.4 | 1.8 | 1.8 | 0.9 | 8.3 | - | 12 |
+| `powf` | - | - | - | - | 5.5 | 5.0 | 23 |
 
-Ryzen 9 9900X, Windows, Rust 1.100. `std` is the C library's, so it differs by system.
+| `f64` | SSE2 | AVX | AVX2 | AVX-512 | one call | `std` | `libm` crate |
+|---|---|---|---|---|---|---|---|
+| `exp` | 1.7 | 1.7 | 0.9 | 0.4 | 3.8 | 2.1 | 5.2 |
+| `ln` | 2.0 | 1.4 | 1.1 | 0.5 | 3.8 | 2.8 | 4.1 |
+| `sin` | 2.2 | 1.2 | 1.1 | 0.5 | 5.1 | 8.5 | 13 |
+| `tanh` | 2.6 | 1.3 | 1.2 | 0.6 | 6.6 | 9.9 | 13 |
+| `atan` | 2.3 | 1.0 | 1.0 | 0.6 | 7.5 | 8.8 | 8.0 |
+| `cbrt` | 4.6 | 4.3 | 1.2 | 0.6 | 5.2 | 13 | 7.6 |
+| `erf` | - | - | - | - | 9.8 | - | 14 |
+| `powf` | - | - | - | - | 9.0 | 8.7 | 24 |
 
-One call at a time, ns:
-
-| | mantissa | `std` | `libm` crate |
-|---|---|---|---|
-| `exp` | 1.8 | 1.2 | 3.6 |
-| `ln` | 2.2 | 1.7 | 2.9 |
-| `sin` | 2.7 | 2.9 | 2.9 |
-| `tanh` | 3.6 | 5.1 | 6.4 |
-| `cbrt` | 3.2 | 6.4 | 2.8 |
-| `powf` | 5.6 | 4.2 | 21 |
-| `f64` `powf` | 8.8 | 8.6 | 22 |
+Ryzen 9 9900X, Windows, Rust 1.100, random inputs. `std` is the C library's, so it differs by system.
 
 Most single `f32` calls look into a table, so a loop over them does not vectorize. Use `slice` there. `cargo bench` runs all of them.
 
