@@ -43,7 +43,19 @@ ns per `f32`, lower is better. The first four are `mantissa::slice`, `std` and `
 
 Ryzen 9 9900X, Windows, Rust 1.100. `std` is the C library's, so it differs by system.
 
-One call at a time is slower, `std` wins some there: `exp` 3.2 to 1.1, `ln` 3.0 to 1.7, `powf` 6.0 to 4.2. `sin`, `tanh`, `cbrt` and `exp10` are faster than `std`. `cargo bench` runs all of them.
+One call at a time, ns:
+
+| | mantissa | `std` | `libm` crate |
+|---|---|---|---|
+| `exp` | 1.8 | 1.2 | 3.6 |
+| `ln` | 2.2 | 1.7 | 2.9 |
+| `sin` | 2.7 | 2.9 | 2.9 |
+| `tanh` | 3.6 | 5.1 | 6.4 |
+| `cbrt` | 3.2 | 6.4 | 2.8 |
+| `powf` | 5.6 | 4.2 | 21 |
+| `f64` `powf` | 8.8 | 8.6 | 22 |
+
+Most single `f32` calls look into a table, so a loop over them does not vectorize. Use `slice` there. `cargo bench` runs all of them.
 
 ## Accuracy
 
