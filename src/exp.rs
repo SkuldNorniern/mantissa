@@ -202,14 +202,29 @@ pub(crate) fn expm1_long(x: f64) -> f64 {
 /// `e^x - 1` in `f64`. The sign of zero is kept.
 #[inline]
 fn expm1_64(x: f64) -> f64 {
-    if x > 50.0 {
+    if x > EXPM1_TOP {
         exp64(x)
     } else {
-        // below -50 it is -1
-        let (shifted, r) = reduce(limit(x, -50.0, 50.0));
-        let p = pow2(shifted);
-        super::round::double::copysign(p * expm1_near(r) + (p - 1.0), x)
+        expm1_mid(x)
     }
+}
+
+/// Above this `e^x - 1` rounds as `e^x`.
+const EXPM1_TOP: f64 = 50.0;
+
+/// `e^x - 1` for x up to `EXPM1_TOP`, without a branch.
+#[inline]
+pub(crate) fn expm1_mid(x: f64) -> f64 {
+    // below -50 it is -1
+    let (shifted, r) = reduce(limit(x, -50.0, EXPM1_TOP));
+    let p = pow2(shifted);
+    super::round::double::copysign(p * expm1_near(r) + (p - 1.0), x)
+}
+
+/// Whether `expm1_mid` takes `x`.
+#[inline]
+pub(crate) fn is_expm1_mid(x: f64) -> bool {
+    x <= EXPM1_TOP
 }
 
 /// Splits a normal positive `x = 2^k m`, with m from the number whose bits are `start` to twice

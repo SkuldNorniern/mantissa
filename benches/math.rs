@@ -10,8 +10,9 @@ use std::time::Instant;
 use mantissa as m;
 use mantissa::double as d;
 
-const SAMPLES: usize = 4096;
-const ROUNDS: u32 = 2000;
+// many, or the CPU learns which branch each input takes
+const SAMPLES: usize = 1 << 16;
+const ROUNDS: u32 = 128;
 
 struct Lcg(u64);
 
@@ -119,6 +120,22 @@ fn slice32(name: &str, xs: &[f64], ours: impl Fn(&mut [f32]), std_fn: impl Fn(f3
         let start = Instant::now();
         for _ in 0..ROUNDS {
             out.copy_from_slice(&xs);
+            f(black_box(&mut out));
+        }
+        start.elapsed().as_secs_f64() * 1e9 / (f64::from(ROUNDS) * SAMPLES as f64)
+    };
+    let a = time(&ours);
+    let s = time(&|out| out.iter_mut().for_each(|x| *x = std_fn(*x)));
+    report(name, a, s);
+}
+
+/// As `slice32`, for `mantissa::double::slice`.
+fn slice64(name: &str, xs: &[f64], ours: impl Fn(&mut [f64]), std_fn: impl Fn(f64) -> f64) {
+    let mut out = xs.to_vec();
+    let mut time = |f: &dyn Fn(&mut [f64])| {
+        let start = Instant::now();
+        for _ in 0..ROUNDS {
+            out.copy_from_slice(xs);
             f(black_box(&mut out));
         }
         start.elapsed().as_secs_f64() * 1e9 / (f64::from(ROUNDS) * SAMPLES as f64)
@@ -265,5 +282,17 @@ fn main() {
     unary64("asinh", &hyp, d::asinh, f64::asinh);
     unary64("acosh", &big_pos, d::acosh, f64::acosh);
     unary64("atanh", &small, d::atanh, f64::atanh);
+
+    println!("{:-<64}", "");
+    println!("f64 over a slice");
+    slice64("exp", &exps, d::slice::exp, f64::exp);
+    slice64("exp2", &exps, d::slice::exp2, f64::exp2);
+    slice64("exp_m1", &small, d::slice::exp_m1, f64::exp_m1);
+    slice64("ln", &positive, d::slice::ln, f64::ln);
+    slice64("log2", &positive, d::slice::log2, f64::log2);
+    slice64("tanh", &hyp, d::slice::tanh, f64::tanh);
+    slice64("sin", &angles, d::slice::sin, f64::sin);
+    slice64("atan", &angles, d::slice::atan, f64::atan);
+    slice64("cbrt", &wide, d::slice::cbrt, f64::cbrt);
     println!("{:-<64}", "");
 }

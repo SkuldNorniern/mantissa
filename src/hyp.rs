@@ -4,9 +4,10 @@
 
 use core::f64::consts::LN_2;
 
-use super::narrow;
+use super::{narrow, pick};
 use crate::exp::double::{exp, exp_m1, ln, ln_1p};
-use crate::exp::{expm1_long, expm1_short, ln_short, ln1p_short, settle};
+use crate::exp::{expm1_long, expm1_mid, expm1_short, ln_short, ln1p_short, settle};
+use crate::round::double::copysign;
 use crate::round::sqrt64;
 
 /// Below this, `sinh x` and `tanh x` round to `x`, and `cosh x` to 1.
@@ -36,6 +37,27 @@ fn sinh64(x: f64) -> f64 {
         0.5 * (t + t / (t + 1.0))
     };
     with_sign(y, x)
+}
+
+/// `sinh64` for |x| up to `TANH_SATURATE`, without a branch.
+#[inline]
+pub(crate) fn sinh64_mid(x: f64) -> f64 {
+    let a = x.abs();
+    copysign(pick(sinh_from(expm1_mid(a)), a, a < TINY), x)
+}
+
+/// Whether `sinh64_mid` takes `x`.
+#[inline]
+pub(crate) fn is_sinh64_mid(x: f64) -> bool {
+    x.abs() <= TANH_SATURATE
+}
+
+/// `tanh64` without a branch.
+#[inline]
+pub(crate) fn tanh64_long(x: f64) -> f64 {
+    let a = x.abs();
+    let top = if a > TANH_SATURATE { TANH_SATURATE } else { a };
+    copysign(pick(tanh_from(expm1_mid(2.0 * top)), a, a < TINY), x)
 }
 
 #[inline]

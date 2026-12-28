@@ -341,6 +341,24 @@ fn sin_cos_large(x: f32) -> (f32, f32) {
     (narrow(s), narrow(c))
 }
 
+/// `double::sin` for loops, for |x| up to `FAST_LIMIT`.
+#[inline]
+pub(crate) fn sin64_fast(x: f64) -> f64 {
+    turn(reduce_fast(x), &SIN64, &COS64).0
+}
+
+/// As `sin64_fast`.
+#[inline]
+pub(crate) fn cos64_fast(x: f64) -> f64 {
+    turn(reduce_fast(x), &SIN64, &COS64).1
+}
+
+/// Whether `sin64_fast` and `cos64_fast` take `x`.
+#[inline]
+pub(crate) fn is_fast64(x: f64) -> bool {
+    x.abs() <= FAST_LIMIT
+}
+
 #[inline]
 fn sin_cos64(x: f64) -> (f64, f64) {
     sin_cos_by(x, &SIN64, &COS64)

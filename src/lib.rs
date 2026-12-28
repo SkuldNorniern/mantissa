@@ -2,8 +2,8 @@
 //! with and without `std` and on every target.
 //!
 //! The `f32` functions are at the crate root. The `f64` functions are in [`double`]. Transcendental
-//! functions evaluate in `f64` and round once to `f32`. [`mod@slice`] runs them over many numbers with
-//! the vector instructions the CPU has.
+//! functions evaluate in `f64` and round once to `f32`. [`mod@slice`] and
+//! [`mod@double::slice`] run them over many numbers with the vector instructions the CPU has.
 //!
 //! [`sqrt`] and [`double::sqrt`] use the hardware instruction where the target has one. Both are
 //! correctly rounded.
@@ -26,7 +26,7 @@ mod pow;
 mod rem;
 mod round;
 mod scale;
-pub mod slice;
+mod slices;
 mod table;
 mod trig;
 
@@ -44,6 +44,7 @@ pub use round::{
     signum, sqrt, trunc,
 };
 pub use scale::{frexp, ldexp};
+pub use slices::single as slice;
 pub use trig::{acos, asin, atan, atan2, cos, sin, sin_cos, tan};
 
 #[cfg(test)]
@@ -69,6 +70,7 @@ pub mod double {
         round_ties_even, signum, sqrt, trunc,
     };
     pub use crate::scale::double::{frexp, ldexp};
+    pub use crate::slices::double as slice;
     pub use crate::trig::double::{acos, asin, atan, atan2, cos, sin, sin_cos, tan};
 }
 
