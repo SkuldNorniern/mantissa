@@ -1,0 +1,80 @@
+name: CI
+
+on:
+  workflow_call:
+  push:
+    branches: [main, dev]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  RUST_BACKTRACE: 1
+
+jobs:
+  test:
+    name: Test (${{ matrix.name }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Linux, os: ubuntu-latest }
+          - { name: Linux ARM, os: ubuntu-24.04-arm }
+          - { name: Linux AVX2 and FMA, os: ubuntu-latest, flags: -C target-cpu=x86-64-v3 }
+          - { name: Windows, os: windows-latest }
+          # the sin, cos, tan and exp2 of 32-bit Windows are off, so no sweeps against those
+          - { name: Windows 32-bit, os: windows-latest, target: i686-pc-windows-msvc, args: -- --skip trig --skip edges --skip exp_stays }
+          - { name: macOS, os: macos-latest }
+    env:
+      RUSTFLAGS: ${{ matrix.flags }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - name: Show test panics on the run page
+        run: echo "::add-matcher::.github/panics.json"
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - run: cargo test ${{ matrix.target && format('--target {0}', matrix.target) }} ${{ matrix.args }}
+
+  lint:
+    name: Lint and docs
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - run: cargo fmt -- --check
+      - run: cargo clippy --all-targets -- -D warnings
+      - run: cargo doc --no-deps
+        env:
+          RUSTDOCFLAGS: -D warnings
+      - run: cargo package
+
+  msrv:
+    name: MSRV
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: dtolnay/rust-toolchain@1.85.0
+      # std's own asinh and acosh are off there, so no sweeps against it
+      - run: cargo check --all-targets
+      - run: cargo test --doc
+
+  no_std:
+    name: no_std (${{ matrix.target }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [aarch64-unknown-none, thumbv7em-none-eabihf, riscv32imac-unknown-none-elf]
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - run: cargo build --target ${{ matrix.target }}
