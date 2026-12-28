@@ -10,9 +10,10 @@ use super::{map, map_blocks, over_slices};
 use crate::double as one;
 use crate::exp::{
     cbrt64_near, exp2_64_near, exp64_near, expm1_mid, is_cbrt64_near, is_exp2_64_near,
-    is_exp64_near, is_expm1_mid,
+    is_exp64_near, is_expm1_mid, is_ln1p_near, is_normal_positive, ln1p_64_near, ln64_near,
+    log2_64_near,
 };
-use crate::hyp::{cosh64_near, is_sinh64_mid, sinh64_mid, tanh64_long};
+use crate::hyp::{cosh64_near, is_sinh64_mid, sinh64_mid, tanh64};
 use crate::trig::long::atan64;
 use crate::trig::{cos64_fast, is_fast64, sin64_fast};
 
@@ -35,6 +36,16 @@ fn map_exp2(xs: &mut [f64], fast: impl Fn(f64) -> f64, one: fn(f64) -> f64) {
 #[inline(always)]
 fn map_cbrt(xs: &mut [f64], fast: impl Fn(f64) -> f64, one: fn(f64) -> f64) {
     map_blocks(xs, is_cbrt64_near, fast, one);
+}
+
+#[inline(always)]
+fn map_log(xs: &mut [f64], fast: impl Fn(f64) -> f64, one: fn(f64) -> f64) {
+    map_blocks(xs, is_normal_positive, fast, one);
+}
+
+#[inline(always)]
+fn map_ln1p(xs: &mut [f64], fast: impl Fn(f64) -> f64, one: fn(f64) -> f64) {
+    map_blocks(xs, is_ln1p_near, fast, one);
 }
 
 #[inline(always)]
@@ -72,11 +83,11 @@ over_slices! {
     /// `e^x - 1` of each value.
     exp_m1: map_expm1(expm1_mid);
     /// Natural logarithm of each value.
-    ln: map;
+    ln: map_log(ln64_near);
     /// `ln(1 + x)` of each value.
-    ln_1p: map;
+    ln_1p: map_ln1p(ln1p_64_near);
     /// Base-2 logarithm of each value.
-    log2: map;
+    log2: map_log(log2_64_near);
     /// Cube root of each value.
     cbrt: map_cbrt(cbrt64_near);
     /// Arc tangent of each value.
@@ -86,7 +97,7 @@ over_slices! {
     /// Hyperbolic cosine of each value.
     cosh: map_exp(cosh64_near);
     /// Hyperbolic tangent of each value.
-    tanh: map_long(tanh64_long);
+    tanh: map_long(tanh64);
     /// Sine of each value, in radians.
     sin: map_near(sin64_fast);
     /// Cosine of each value, in radians.

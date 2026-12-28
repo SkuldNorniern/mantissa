@@ -9,7 +9,6 @@
 //! `LN2_LO` is the remainder.
 
 use core::f64::consts::{LN_2, LOG2_10, LOG2_E, LOG10_2, LOG10_E};
-use core::ops::Range;
 
 use super::table::{
     EXP_FIT, EXP_FIT_SHORT, LOG_FIT, LOG_FIT_SHORT, cbrt_table, exp_fine, exp2_table, exp2m1_table,
@@ -129,9 +128,9 @@ fn exp2_narrow(x: f64) -> f32 {
 fn exp2_single(x: f64) -> f32 {
     /// The two forms are off by less than 2^-41 together, this is 2^-40 or more.
     const MARGIN: u64 = 1 << 13;
-    /// Below, the result is subnormal and rounds elsewhere.
-    const NORMAL: Range<f64> = -125.0..128.0;
-    if NORMAL.contains(&x) {
+    /// Below -126 the result is subnormal and rounds elsewhere.
+    const NORMAL: f64 = 125.0;
+    if x.abs() < NORMAL {
         let y = exp2_table(x, &EXP_FIT_SHORT);
         if rounds_clearly(y, MARGIN) {
             return narrow(y);
@@ -314,7 +313,8 @@ fn log_or_edge(x: f64, log: f64) -> f64 {
 
 #[inline]
 pub(crate) fn is_positive_finite(x: f64) -> bool {
-    x > 0.0 && x < f64::INFINITY
+    // one comparison: numbers below 0 have the top bit, and 0 wraps to the end
+    x.to_bits().wrapping_sub(1) < f64::INFINITY.to_bits() - 1
 }
 
 /// `ln x` of a widened `f32`, never subnormal in `f64`. No branch, for loops.
@@ -384,6 +384,37 @@ pub(crate) fn normalize(x: f64) -> (f64, f64) {
 #[inline]
 fn ln_sum(k: f64, f: f64) -> f64 {
     k * LN2_HI + (f - (ln1p_gap(f) - k * LN2_LO))
+}
+
+/// `ln x` where `is_normal_positive`.
+#[inline]
+pub(crate) fn ln64_near(x: f64) -> f64 {
+    let (k, f) = split(x);
+    ln_sum(k, f)
+}
+
+/// `log2 x` where `is_normal_positive`.
+#[inline]
+pub(crate) fn log2_64_near(x: f64) -> f64 {
+    let (k, f) = split(x);
+    k + (f - ln1p_gap(f)) * LOG2_E
+}
+
+#[inline]
+pub(crate) fn is_normal_positive(x: f64) -> bool {
+    (f64::MIN_POSITIVE..f64::INFINITY).contains(&x)
+}
+
+/// `ln(1 + x)` where `is_ln1p_near`.
+#[inline]
+pub(crate) fn ln1p_64_near(x: f64) -> f64 {
+    let u = 1.0 + x;
+    pick(ln64_near(u) + (x - (u - 1.0)) / u, x, u == 1.0)
+}
+
+#[inline]
+pub(crate) fn is_ln1p_near(x: f64) -> bool {
+    (x > -1.0) & (x < f64::INFINITY)
 }
 
 /// `ln x` in `f64`.

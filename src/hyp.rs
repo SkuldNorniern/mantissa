@@ -5,7 +5,7 @@
 use core::f64::consts::LN_2;
 
 use super::{narrow, pick, poly};
-use crate::exp::double::{exp, exp_m1, ln, ln_1p};
+use crate::exp::double::{exp, ln, ln_1p};
 use crate::exp::{
     MANTISSA_BITS, exp64_near, expm1_long, expm1_mid, expm1_short, ln1p_short, settle,
 };
@@ -20,25 +20,13 @@ const TANH_SATURATE: f64 = 22.0;
 const LARGE: f64 = 268_435_456.0;
 
 #[inline]
-fn with_sign(y: f64, x: f64) -> f64 {
-    if x.is_sign_negative() { -y } else { y }
-}
-
-#[inline]
 fn sinh64(x: f64) -> f64 {
-    let a = x.abs();
-    if a.is_nan() {
-        return f64::NAN;
-    }
-    let y = if a < TINY {
-        a
-    } else if a > TANH_SATURATE {
-        0.5 * exp(a)
+    if is_sinh64_mid(x) {
+        sinh64_mid(x)
     } else {
-        let t = exp_m1(a);
-        0.5 * (t + t / (t + 1.0))
-    };
-    with_sign(y, x)
+        // `NaN` stays
+        copysign(0.5 * exp(x.abs()), x)
+    }
 }
 
 /// `sinh64` for |x| up to `TANH_SATURATE`, without a branch.
@@ -54,9 +42,9 @@ pub(crate) fn is_sinh64_mid(x: f64) -> bool {
     x.abs() <= TANH_SATURATE
 }
 
-/// `tanh64` without a branch.
+/// `tanh x` in `f64`, without a branch.
 #[inline]
-pub(crate) fn tanh64_long(x: f64) -> f64 {
+pub(crate) fn tanh64(x: f64) -> f64 {
     let a = x.abs();
     let top = if a > TANH_SATURATE { TANH_SATURATE } else { a };
     copysign(pick(tanh_from(expm1_mid(2.0 * top)), a, a < TINY), x)
@@ -84,23 +72,6 @@ fn cosh64(x: f64) -> f64 {
 }
 
 #[inline]
-fn tanh64(x: f64) -> f64 {
-    let a = x.abs();
-    if a.is_nan() {
-        return f64::NAN;
-    }
-    let y = if a < TINY {
-        a
-    } else if a > TANH_SATURATE {
-        1.0
-    } else {
-        let t = exp_m1(2.0 * a);
-        t / (t + 2.0)
-    };
-    with_sign(y, x)
-}
-
-#[inline]
 fn asinh64(x: f64) -> f64 {
     let a = x.abs();
     if a.is_nan() {
@@ -114,7 +85,7 @@ fn asinh64(x: f64) -> f64 {
         let t = a * a / (1.0 + sqrt64(1.0 + a * a));
         ln_1p(a + t)
     };
-    with_sign(y, x)
+    copysign(y, x)
 }
 
 #[inline]
