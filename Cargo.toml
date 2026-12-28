@@ -1,6 +1,6 @@
 [package]
 name = "mantissa"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2024"
 rust-version = "1.89"
 description = "Float math from core alone: the same results with and without std, on every target"
