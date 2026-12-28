@@ -242,8 +242,11 @@ pub(crate) fn is_positive_finite(x: f64) -> bool {
 /// `ln x` of a widened `f32`, never subnormal in `f64`.
 #[inline]
 pub(crate) fn ln_short(x: f64) -> f64 {
+    if !is_positive_finite(x) {
+        return log_or_edge(x, x);
+    }
     let (k, f) = split(x);
-    log_or_edge(x, k * LN_2 + ln1p_near(f))
+    k * LN_2 + ln1p_near(f)
 }
 
 /// Positive finite `x` as a normal number and the power of two taken out of it.
@@ -424,7 +427,11 @@ pub fn log(x: f32, base: f32) -> f32 {
 #[inline]
 pub fn log2(x: f32) -> f32 {
     let x = f64::from(x);
-    narrow(log_or_edge(x, log2_near(x)))
+    if is_positive_finite(x) {
+        narrow(log2_near(x))
+    } else {
+        narrow(log_or_edge(x, x))
+    }
 }
 
 /// Base-10 logarithm. Within 1 ulp of `f32::log10` (tested against `std`).
