@@ -143,7 +143,7 @@ fn pow_short(x: f64, y: f64) -> f32 {
 /// `ln x` of a normal positive `x` as a sum `(head, tail)`, good to about 2^-62. `head` has 26
 /// significant bits.
 #[inline]
-fn ln_pair(x: f64, extra: f64) -> (f64, f64) {
+pub(crate) fn ln_pair(x: f64, extra: f64) -> (f64, f64) {
     let (k, f) = split(x);
     let k = k + extra;
     // s = f / (2 + f) in two parts: the head times either half of the divisor is exact

@@ -513,6 +513,16 @@ pub fn atan(x: f32) -> f32 {
 /// `f64` versions of the functions in this file.
 pub mod double {
     use super::{ASIN64, ATAN64, acos_by, asin_by, atan_by, atan2_64, sin_cos64};
+    use crate::round::double::{fract, round};
+
+    /// `sin(pi x)`, for `gamma`.
+    #[inline]
+    pub(crate) fn sin_pi(x: f64) -> f64 {
+        let whole = round(x);
+        // even multiples of pi drop out, and past 2^53 every number is one
+        let odd = fract(0.5 * whole) != 0.0;
+        super::flip(sin(super::PI * (x - whole)), odd)
+    }
 
     /// Sine of `x` radians. Within 4 ulp of `f64::sin` on every finite input (tested).
     #[inline]

@@ -19,6 +19,7 @@
 mod erf;
 mod exp;
 mod fma;
+mod gamma;
 mod hyp;
 mod pow;
 mod rem;
@@ -32,6 +33,7 @@ mod tests;
 pub use erf::{erf, erfc};
 pub use exp::{cbrt, exp, exp_m1, exp2, exp10, ln, ln_1p, log, log2, log10};
 pub use fma::mul_add;
+pub use gamma::{gamma, ln_gamma};
 pub use hyp::{acosh, asinh, atanh, cosh, sinh, tanh};
 pub use pow::powf;
 pub use round::{
@@ -56,6 +58,7 @@ pub mod double {
     pub use crate::erf::double::{erf, erfc};
     pub use crate::exp::double::{cbrt, exp, exp_m1, exp2, exp10, ln, ln_1p, log, log2, log10};
     pub use crate::fma::double::mul_add;
+    pub use crate::gamma::double::{gamma, ln_gamma};
     pub use crate::hyp::double::{acosh, asinh, atanh, cosh, sinh, tanh};
     pub use crate::pow::double::powf;
     pub use crate::round::double::{
