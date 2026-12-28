@@ -5,7 +5,7 @@
 //! two parts, as any error in it is multiplied by `y ln x`.
 
 use super::exp::{
-    LN2_HI, LN2_LO, LOG64, MAGIC, MANTISSA_BITS, exp64_sum, is_positive_finite, limit, normalize,
+    LN2_HI, LN2_LO, LOG64, MAGIC, MANTISSA_BITS, exp_times, is_positive_finite, limit, normalize,
     split, split_from,
 };
 use super::{narrow, poly};
@@ -187,7 +187,7 @@ fn pow_positive(x: f64, y: f64) -> f64 {
         return 0.0;
     }
     let y_head = high(y);
-    exp64_sum(y_head * head, (y - y_head) * head + y * tail)
+    exp_times(y_head * head, (y - y_head) * head + y * tail, 1.0)
 }
 
 /// `x^y` where `x` is zero, negative or infinite, or either is infinite or `NaN`. `magnitude` is

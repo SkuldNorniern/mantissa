@@ -16,6 +16,7 @@
 #![no_std]
 #![deny(unsafe_code)]
 
+mod erf;
 mod exp;
 mod fma;
 mod hyp;
@@ -27,6 +28,7 @@ mod trig;
 #[cfg(test)]
 mod tests;
 
+pub use erf::{erf, erfc};
 pub use exp::{cbrt, exp, exp_m1, exp2, ln, ln_1p, log, log2, log10};
 pub use fma::mul_add;
 pub use hyp::{acosh, asinh, atanh, cosh, sinh, tanh};
@@ -49,6 +51,7 @@ use round::{sqrt_soft, sqrt64_soft};
 /// assert!((double::exp(1.0) - core::f64::consts::E).abs() < 1e-14);
 /// ```
 pub mod double {
+    pub use crate::erf::double::{erf, erfc};
     pub use crate::exp::double::{cbrt, exp, exp_m1, exp2, ln, ln_1p, log, log2, log10};
     pub use crate::fma::double::mul_add;
     pub use crate::hyp::double::{acosh, asinh, atanh, cosh, sinh, tanh};

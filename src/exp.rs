@@ -106,11 +106,17 @@ fn expm1_near(r: f64) -> f64 {
     r + r * r * poly(r, &EXP64)
 }
 
+/// `2^x` with the digits an `f32` needs, for |x| <= 1000.
+#[inline]
+pub(crate) fn exp2_short(x: f64) -> f64 {
+    let (shifted, f) = reduce2(x);
+    (1.0 + f * poly(f, &EXP32)) * pow2(shifted)
+}
+
 /// `2^x` for an `f32` result: past the limits it rounds to `inf` or 0.
 #[inline]
 fn exp2_narrow(x: f64) -> f32 {
-    let (shifted, f) = reduce2(limit(x, -151.0, 128.0));
-    narrow((1.0 + f * poly(f, &EXP32)) * pow2(shifted))
+    narrow(exp2_short(limit(x, -151.0, 128.0)))
 }
 
 /// `e^x` in `f64`.
@@ -120,11 +126,12 @@ fn exp64(x: f64) -> f64 {
     scale(1.0 + expm1_near(r), shifted)
 }
 
-/// `e^(x + tail)` in `f64`, for a `tail` far below `x`.
+/// `e^(x + tail) * factor` in `f64`, for a `tail` far below `x`. A result below the normal range
+/// is rounded once.
 #[inline]
-pub(crate) fn exp64_sum(x: f64, tail: f64) -> f64 {
+pub(crate) fn exp_times(x: f64, tail: f64, factor: f64) -> f64 {
     let (shifted, r) = reduce(x);
-    scale(1.0 + expm1_near(r + tail), shifted)
+    scale(factor + factor * expm1_near(r + tail), shifted)
 }
 
 /// Splits `x = k + f` with |f| <= 1/2, exact. Returns `(k + MAGIC, f)`.
