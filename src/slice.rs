@@ -13,6 +13,8 @@
 #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
 mod cpu;
 
+use crate::exp::long as exp_long;
+use crate::hyp::long as hyp_long;
 use crate::trig::{cos_fast, is_fast, sin_fast};
 
 #[inline(always)]
@@ -20,6 +22,12 @@ fn map(xs: &mut [f32], one: impl Fn(f32) -> f32) {
     for x in xs {
         *x = one(*x);
     }
+}
+
+/// `long` on every value, it gives the same bits as the function for one number.
+#[inline(always)]
+fn map_long(xs: &mut [f32], long: impl Fn(f64) -> f32, _one: fn(f32) -> f32) {
+    map(xs, |x| long(f64::from(x)));
 }
 
 /// `fast` on blocks where every value is in its range, `one` on the others.
@@ -38,7 +46,7 @@ fn map_blocks(xs: &mut [f32], fast: impl Fn(f32) -> f32, one: fn(f32) -> f32) {
 /// One public function per line, its loop built once for each level. `sin: map_blocks(sin_fast)`
 /// runs `map_blocks(xs, sin_fast, sin)`.
 macro_rules! over_slices {
-    ($($(#[$doc:meta])* $name:ident: $map:ident $(($fast:ident))?;)*) => {$(
+    ($($(#[$doc:meta])* $name:ident: $map:ident $(($($fast:tt)+))?;)*) => {$(
         $(#[$doc])*
         pub fn $name(xs: &mut [f32]) {
             #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
@@ -48,10 +56,10 @@ macro_rules! over_slices {
         }
     )*
         mod loops {
-            use super::{cos_fast, map, map_blocks, sin_fast};
+            use super::{cos_fast, exp_long, hyp_long, map, map_blocks, map_long, sin_fast};
             $(#[inline(always)]
             pub(super) fn $name(xs: &mut [f32]) {
-                $map(xs, $($fast,)? crate::$name);
+                $map(xs, $($($fast)+,)? crate::$name);
             })*
         }
         #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
@@ -103,31 +111,31 @@ over_slices! {
     /// Each value without its fraction.
     trunc: map;
     /// `e` raised to each value.
-    exp: map;
+    exp: map_long(exp_long::exp);
     /// `2` raised to each value.
-    exp2: map;
+    exp2: map_long(exp_long::exp2);
     /// `10` raised to each value.
-    exp10: map;
+    exp10: map_long(exp_long::exp10);
     /// `e^x - 1` of each value.
-    exp_m1: map;
+    exp_m1: map_long(exp_long::exp_m1);
     /// Natural logarithm of each value.
-    ln: map;
+    ln: map_long(exp_long::ln);
     /// `ln(1 + x)` of each value.
-    ln_1p: map;
+    ln_1p: map_long(exp_long::ln_1p);
     /// Base-2 logarithm of each value.
-    log2: map;
+    log2: map_long(exp_long::log2);
     /// Base-10 logarithm of each value.
-    log10: map;
+    log10: map_long(exp_long::log10);
     /// Cube root of each value.
     cbrt: map;
     /// Arc tangent of each value.
     atan: map;
     /// Hyperbolic sine of each value.
-    sinh: map;
+    sinh: map_long(hyp_long::sinh);
     /// Hyperbolic cosine of each value.
-    cosh: map;
+    cosh: map_long(hyp_long::cosh);
     /// Hyperbolic tangent of each value.
-    tanh: map;
+    tanh: map_long(hyp_long::tanh);
     /// Error function of each value.
     erf: map;
     /// `1 - erf(x)` of each value.

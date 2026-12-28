@@ -6,7 +6,7 @@ use core::f64::consts::LN_2;
 
 use super::narrow;
 use crate::exp::double::{exp, exp_m1, ln, ln_1p};
-use crate::exp::{expm1_short, ln_short, ln1p_short};
+use crate::exp::{expm1_long, expm1_short, ln_short, ln1p_short, settle};
 use crate::round::sqrt64;
 
 /// Below this, `sinh x` and `tanh x` round to `x`, and `cosh x` to 1.
@@ -120,6 +120,66 @@ fn atanh_by(x: f64, ln_1p: fn(f64) -> f64) -> f64 {
     with_sign(y, x)
 }
 
+/// `sinh a` from `t = e^a - 1`.
+#[inline]
+fn sinh_from(t: f64) -> f64 {
+    0.5 * (t + t / (t + 1.0))
+}
+
+/// `cosh a` from `t = e^a - 1`.
+#[inline]
+fn cosh_from(t: f64) -> f64 {
+    let t = 1.0 + t;
+    0.5 * (t + 1.0 / t)
+}
+
+/// `tanh a` from `t = e^(2a) - 1`.
+#[inline]
+fn tanh_from(t: f64) -> f64 {
+    t / (t + 2.0)
+}
+
+/// Past 10 `tanh` rounds to 1.
+#[inline]
+fn most_10(a: f64) -> f64 {
+    if a > 10.0 { 10.0 } else { a }
+}
+
+#[inline]
+fn sinh_long(a: f64) -> f32 {
+    narrow(sinh_from(expm1_long(a)))
+}
+
+#[inline]
+fn cosh_long(a: f64) -> f32 {
+    narrow(cosh_from(expm1_long(a)))
+}
+
+#[inline]
+fn tanh_long(a: f64) -> f32 {
+    narrow(tanh_from(expm1_long(2.0 * most_10(a))))
+}
+
+/// As `exp::long`.
+pub(crate) mod long {
+    use crate::{copysign, narrow};
+
+    #[inline]
+    pub(crate) fn sinh(x: f64) -> f32 {
+        copysign(super::sinh_long(x.abs()), narrow(x))
+    }
+
+    #[inline]
+    pub(crate) fn cosh(x: f64) -> f32 {
+        super::cosh_long(x.abs())
+    }
+
+    #[inline]
+    pub(crate) fn tanh(x: f64) -> f32 {
+        copysign(super::tanh_long(x.abs()), narrow(x))
+    }
+}
+
 /// Hyperbolic sine. Within 1 ulp of `f32::sinh` (tested against `std`). `inf` for large `x`.
 ///
 /// ```
@@ -128,25 +188,25 @@ fn atanh_by(x: f64, ln_1p: fn(f64) -> f64) -> f64 {
 /// ```
 #[inline]
 pub fn sinh(x: f32) -> f32 {
-    let t = expm1_short(f64::from(super::abs(x)));
-    super::copysign(narrow(0.5 * (t + t / (t + 1.0))), x)
+    let a = f64::from(super::abs(x));
+    super::copysign(settle(sinh_from(expm1_short(a)), a, sinh_long), x)
 }
 
 /// Hyperbolic cosine. Within 1 ulp of `f32::cosh` (tested against `std`).
 #[inline]
 pub fn cosh(x: f32) -> f32 {
-    let t = 1.0 + expm1_short(f64::from(super::abs(x)));
-    narrow(0.5 * (t + 1.0 / t))
+    let a = f64::from(super::abs(x));
+    settle(cosh_from(expm1_short(a)), a, cosh_long)
 }
 
 /// Hyperbolic tangent. Within 1 ulp of `f32::tanh` (tested against `std`).
 #[inline]
 pub fn tanh(x: f32) -> f32 {
-    // past 10 the result rounds to 1
-    let a = super::abs(x);
-    let a = if a > 10.0 { 10.0 } else { a };
-    let t = expm1_short(2.0 * f64::from(a));
-    super::copysign(narrow(t / (t + 2.0)), x)
+    let a = f64::from(super::abs(x));
+    super::copysign(
+        settle(tanh_from(expm1_short(2.0 * most_10(a))), a, tanh_long),
+        x,
+    )
 }
 
 /// Inverse hyperbolic sine. Within 2 ulp of `f32::asinh` (tested against `std`).

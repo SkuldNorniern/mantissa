@@ -3,14 +3,18 @@
 //!
 //! The `f32` kernels use a short polynomial, error below 2^-43, the `f64` ones a longer one, below
 //! 2^-55. All are Remez fits done in 80-digit arithmetic. The `f32` ones do not branch on the
-//! input, so a loop over a slice vectorizes.
+//! input, so a loop over a slice vectorizes. One `f32` at a time goes through `table.rs`.
 //!
 //! `LN2_HI` is ln 2 cut to 32 significant bits, so `k * LN2_HI` is exact for |k| < 2^21, and
 //! `LN2_LO` is the remainder.
 
-use core::f64::consts::{LN_2, LOG2_10, LOG2_E, LOG10_E};
+use core::f64::consts::{LN_2, LOG2_10, LOG2_E, LOG10_2, LOG10_E};
+use core::ops::Range;
 
-use super::pow::ln_pair;
+use super::table::{
+    EXP_FIT, EXP_FIT_SHORT, LOG_FIT, LOG_FIT_SHORT, exp_fine, exp2_table, exp2m1_table, ln_fine,
+    log2_table, rounds_clearly,
+};
 use super::{high, narrow, pick, poly};
 
 pub(crate) const LN2_HI: f64 = 0.6931471803691238;
@@ -83,12 +87,12 @@ fn pow2(shifted: f64) -> f64 {
     f64::from_bits(shifted.to_bits().wrapping_add(EXPONENT_BIAS) << MANTISSA_BITS)
 }
 
-/// `v * 2^k` for `shifted = k + MAGIC`, k in [-2044, 2046]. The factor is split in two, so each
+/// `v * 2^k` for k in [-2044, 2046], of which only the low 12 bits count. The factor is split in two, so each
 /// is a normal power of two and the only rounding is in the last product.
 #[inline]
-fn scale(v: f64, shifted: f64) -> f64 {
+pub(crate) fn scale(v: f64, k: u64) -> f64 {
     const TOP: u64 = 2 * EXPONENT_BIAS;
-    let biased = shifted.to_bits().wrapping_add(TOP) & 0xfff;
+    let biased = k.wrapping_add(TOP) & 0xfff;
     let half = biased >> 1;
     v * f64::from_bits(half << MANTISSA_BITS) * f64::from_bits((biased - half) << MANTISSA_BITS)
 }
@@ -120,11 +124,32 @@ fn exp2_narrow(x: f64) -> f32 {
     narrow(exp2_short(limit(x, -151.0, 128.0)))
 }
 
+/// `exp2_narrow` for one number.
+#[inline]
+fn exp2_single(x: f64) -> f32 {
+    /// The two forms are off by less than 2^-41 together, this is 2^-40 or more.
+    const MARGIN: u64 = 1 << 13;
+    /// Below, the result is subnormal and rounds elsewhere.
+    const NORMAL: Range<f64> = -125.0..128.0;
+    if NORMAL.contains(&x) {
+        let y = exp2_table(x, &EXP_FIT_SHORT);
+        if rounds_clearly(y, MARGIN) {
+            return narrow(y);
+        }
+    }
+    exp2_rare(x)
+}
+
+#[cold]
+fn exp2_rare(x: f64) -> f32 {
+    exp2_narrow(x)
+}
+
 /// `e^x` in `f64`.
 #[inline]
 fn exp64(x: f64) -> f64 {
     let (shifted, r) = reduce(limit(x, -746.0, 710.0));
-    scale(1.0 + expm1_near(r), shifted)
+    scale(1.0 + expm1_near(r), shifted.to_bits())
 }
 
 /// `e^(x + tail) * factor` in `f64`, for a `tail` far below `x`. A result below the normal range
@@ -132,7 +157,7 @@ fn exp64(x: f64) -> f64 {
 #[inline]
 pub(crate) fn exp_times(x: f64, tail: f64, factor: f64) -> f64 {
     let (shifted, r) = reduce(x);
-    scale(factor + factor * expm1_near(r + tail), shifted)
+    scale(factor + factor * expm1_near(r + tail), shifted.to_bits())
 }
 
 /// Splits `x = k + f` with |f| <= 1/2, exact. Returns `(k + MAGIC, f)`.
@@ -146,7 +171,7 @@ fn reduce2(x: f64) -> (f64, f64) {
 #[inline]
 fn exp2_64(x: f64) -> f64 {
     let (shifted, f) = reduce2(limit(x, -1076.0, 1024.0));
-    scale(1.0 + expm1_near(f * LN_2), shifted)
+    scale(1.0 + expm1_near(f * LN_2), shifted.to_bits())
 }
 
 /// `10^x` in `f64`.
@@ -157,12 +182,18 @@ fn exp10_64(x: f64) -> f64 {
     const LN10_LO: f64 = 2.7629208037533617e-08;
     let x = limit(x, -330.0, 310.0);
     let head = high(x);
-    exp_times(head * LN10_HI, (x - head) * LN10_HI + x * LN10_LO, 1.0)
+    exp_fine(head * LN10_HI, (x - head) * LN10_HI + x * LN10_LO)
+}
+
+/// `e^x - 1` for one `f32`, else as `expm1_long`. Off by less than 2^-41.
+#[inline]
+pub(crate) fn expm1_short(x: f64) -> f64 {
+    exp2m1_table(limit(x * LOG2_E, -60.0, 130.0), &EXP_FIT)
 }
 
 /// `e^x - 1` for the `f32` functions. Far out it is -1, or too large for an `f32`.
 #[inline]
-pub(crate) fn expm1_short(x: f64) -> f64 {
+pub(crate) fn expm1_long(x: f64) -> f64 {
     let (shifted, f) = reduce2(limit(x * LOG2_E, -60.0, 130.0));
     let p = pow2(shifted);
     p * (f * poly(f, &EXP32)) + (p - 1.0)
@@ -239,14 +270,57 @@ pub(crate) fn is_positive_finite(x: f64) -> bool {
     x > 0.0 && x < f64::INFINITY
 }
 
-/// `ln x` of a widened `f32`, never subnormal in `f64`.
+/// `ln x` of a widened `f32`, never subnormal in `f64`. No branch, for loops.
+#[inline]
+fn ln_long(x: f64) -> f64 {
+    let (k, f) = split(x);
+    log_or_edge(x, k * LN_2 + ln1p_near(f))
+}
+
+/// `ln x` for the `f32` functions, with more digits than an `f32`.
 #[inline]
 pub(crate) fn ln_short(x: f64) -> f64 {
-    if !is_positive_finite(x) {
-        return log_or_edge(x, x);
+    if is_positive_finite(x) {
+        log2_table(x, &LOG_FIT) * LN_2
+    } else {
+        log_or_edge(x, x)
     }
-    let (k, f) = split(x);
-    k * LN_2 + ln1p_near(f)
+}
+
+/// From here up `1 + x` is exact in `f64` for an `f32` `x`, below it `ln(1 + x)` rounds to `x`.
+const TINY: f64 = 1.0 / 536_870_912.0;
+
+/// Rounds `y`, which is off by less than 2^-41, or takes `long(x)` where that may round elsewhere.
+#[inline]
+pub(crate) fn settle(y: f64, x: f64, long: fn(f64) -> f32) -> f32 {
+    /// 2^-40 or more.
+    const MARGIN: u64 = 1 << 13;
+    /// Smaller results round at another place.
+    const NORMAL: f64 = 1.2e-38;
+    if rounds_clearly(y, MARGIN) && y.abs() > NORMAL {
+        narrow(y)
+    } else {
+        rare(x, long)
+    }
+}
+
+/// `log2 x * unit` for one widened `f32`, `long` where the table does not settle it.
+#[inline]
+fn log_single(x: f64, unit: f64, long: fn(f64) -> f32) -> f32 {
+    /// The two forms are off by less than 2^-36 together, this is 2^-35 or more.
+    const MARGIN: u64 = 1 << 18;
+    if is_positive_finite(x) {
+        let y = log2_table(x, &LOG_FIT_SHORT) * unit;
+        if rounds_clearly(y, MARGIN) {
+            return narrow(y);
+        }
+    }
+    rare(x, long)
+}
+
+#[cold]
+fn rare(x: f64, long: fn(f64) -> f32) -> f32 {
+    long(x)
 }
 
 /// Positive finite `x` as a normal number and the power of two taken out of it.
@@ -297,7 +371,7 @@ fn log10_64(x: f64) -> f64 {
         return log_or_edge(x, x);
     }
     let (x, extra) = normalize(x);
-    let (head, tail) = ln_pair(x, extra);
+    let (head, tail) = ln_fine(x, extra);
     head * LOG10_E_HI + (head * LOG10_E_LO + tail * LOG10_E)
 }
 
@@ -363,6 +437,54 @@ fn cbrt64(x: f64) -> f64 {
     super::round::double::copysign(y, x)
 }
 
+/// The forms without a table, for loops. They take a widened `f32` and give the same bits as the
+/// function for one number.
+pub(crate) mod long {
+    use super::{LOG2_10, LOG2_E, LOG10_E};
+    use super::{exp2_narrow, expm1_long, ln_long, log_or_edge, log2_near, narrow, pick};
+    use crate::copysign;
+
+    #[inline]
+    pub(crate) fn exp(x: f64) -> f32 {
+        exp2_narrow(x * LOG2_E)
+    }
+
+    #[inline]
+    pub(crate) fn exp2(x: f64) -> f32 {
+        exp2_narrow(x)
+    }
+
+    #[inline]
+    pub(crate) fn exp10(x: f64) -> f32 {
+        exp2_narrow(x * LOG2_10)
+    }
+
+    #[inline]
+    pub(crate) fn ln(x: f64) -> f32 {
+        narrow(ln_long(x))
+    }
+
+    #[inline]
+    pub(crate) fn exp_m1(x: f64) -> f32 {
+        copysign(narrow(expm1_long(x)), narrow(x))
+    }
+
+    #[inline]
+    pub(crate) fn ln_1p(x: f64) -> f32 {
+        narrow(pick(ln_long(1.0 + x), x, x.abs() < super::TINY))
+    }
+
+    #[inline]
+    pub(crate) fn log2(x: f64) -> f32 {
+        narrow(log_or_edge(x, log2_near(x)))
+    }
+
+    #[inline]
+    pub(crate) fn log10(x: f64) -> f32 {
+        narrow(ln_long(x) * LOG10_E)
+    }
+}
+
 /// `e` raised to `x`. Within 1 ulp of `f32::exp` on every finite input (tested against `std`).
 /// `inf` or `0` past the `f32` range.
 ///
@@ -372,13 +494,13 @@ fn cbrt64(x: f64) -> f64 {
 /// ```
 #[inline]
 pub fn exp(x: f32) -> f32 {
-    exp2_narrow(f64::from(x) * LOG2_E)
+    exp2_single(f64::from(x) * LOG2_E)
 }
 
 /// `2` raised to `x`. Within 1 ulp of `f32::exp2` (tested against `std`).
 #[inline]
 pub fn exp2(x: f32) -> f32 {
-    exp2_narrow(f64::from(x))
+    exp2_single(f64::from(x))
 }
 
 /// `10` raised to `x`. Within 1 ulp.
@@ -388,13 +510,14 @@ pub fn exp2(x: f32) -> f32 {
 /// ```
 #[inline]
 pub fn exp10(x: f32) -> f32 {
-    exp2_narrow(f64::from(x) * LOG2_10)
+    exp2_single(f64::from(x) * LOG2_10)
 }
 
 /// `e^x - 1`, accurate for small `x`. Within 2 ulp of `f32::exp_m1` (tested against `std`).
 #[inline]
 pub fn exp_m1(x: f32) -> f32 {
-    super::copysign(narrow(expm1_short(f64::from(x))), x)
+    let wide = f64::from(x);
+    super::copysign(settle(expm1_short(wide), wide, long::exp_m1), x)
 }
 
 /// Natural logarithm. Within 1 ulp of `f32::ln` (tested against `std`). `NaN` below 0, `-inf` at 0.
@@ -405,16 +528,17 @@ pub fn exp_m1(x: f32) -> f32 {
 /// ```
 #[inline]
 pub fn ln(x: f32) -> f32 {
-    narrow(ln_short(f64::from(x)))
+    log_single(f64::from(x), LN_2, long::ln)
 }
 
 /// `ln(1 + x)`, accurate for small `x`. Within 1 ulp of `f32::ln_1p` (tested against `std`).
 #[inline]
 pub fn ln_1p(x: f32) -> f32 {
-    /// Above this `1 + x` is exact in `f64`, below it the result rounds to `x`.
-    const TINY: f64 = 1.0 / 536_870_912.0;
-    let x = f64::from(x);
-    narrow(pick(ln_short(1.0 + x), x, x.abs() < TINY))
+    let wide = f64::from(x);
+    if wide.abs() < TINY {
+        return x;
+    }
+    settle(ln_short(1.0 + wide), wide, long::ln_1p)
 }
 
 /// Logarithm in base `base`, as `ln(x) / ln(base)`. Within 2 ulp of `f32::log` (tested).
@@ -426,18 +550,13 @@ pub fn log(x: f32, base: f32) -> f32 {
 /// Base-2 logarithm. Within 1 ulp of `f32::log2` (tested against `std`).
 #[inline]
 pub fn log2(x: f32) -> f32 {
-    let x = f64::from(x);
-    if is_positive_finite(x) {
-        narrow(log2_near(x))
-    } else {
-        narrow(log_or_edge(x, x))
-    }
+    log_single(f64::from(x), 1.0, long::log2)
 }
 
 /// Base-10 logarithm. Within 1 ulp of `f32::log10` (tested against `std`).
 #[inline]
 pub fn log10(x: f32) -> f32 {
-    narrow(ln_short(f64::from(x)) * LOG10_E)
+    log_single(f64::from(x), LOG10_2, long::log10)
 }
 
 /// Cube root. Within 2 ulp of `f32::cbrt` (tested against `std`).

@@ -4,7 +4,7 @@
 //! is Stirling's series, and below -12 the reflection `gamma(-a) = -pi / (a sin(pi a) gamma(a))`.
 
 use super::exp::exp_times;
-use super::pow::ln_pair;
+use super::table::ln_fine;
 use super::{high, narrow, poly};
 use crate::exp::double::ln;
 use crate::round::double::{abs, copysign, floor, fract};
@@ -102,7 +102,7 @@ fn series(x: f64) -> f64 {
 fn gamma_stirling(x: f64) -> f64 {
     const SQRT_2PI: f64 = 2.5066282746310002;
     let power = x - 0.5;
-    let (head, tail) = ln_pair(x, 0.0);
+    let (head, tail) = ln_fine(x, 0.0);
     // power * ln x - x, the large part exact
     let power_head = high(power);
     let large = power_head * head;

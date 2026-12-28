@@ -27,6 +27,7 @@ mod rem;
 mod round;
 mod scale;
 pub mod slice;
+mod table;
 mod trig;
 
 #[cfg(test)]

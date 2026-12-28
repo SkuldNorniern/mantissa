@@ -13,6 +13,7 @@
 use core::f64::consts::{FRAC_1_PI, FRAC_2_PI, FRAC_PI_2, FRAC_PI_4, PI};
 use core::ops::Range;
 
+use super::exp::settle;
 use super::{narrow, pick, poly};
 
 /// 1.5 * 2^52, see `exp.rs`.
@@ -463,7 +464,10 @@ pub fn sin(x: f32) -> f32 {
 /// `NaN` for infinite `x`.
 #[inline]
 pub fn cos(x: f32) -> f32 {
-    if super::abs(x) <= SMALL {
+    let wide = f64::from(x);
+    if wide.abs() <= FRAC_PI_4 {
+        settle(cos_kernel(wide, &COS32), wide, |x| cos_fast(narrow(x)))
+    } else if super::abs(x) <= SMALL {
         // what `cos_fast` does with only the first pi/2 to take off
         let r = less_quarters_short(f64::from(super::abs(x)), 1.0);
         narrow(-sin_kernel(r, &SIN32_WIDE))
