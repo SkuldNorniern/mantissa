@@ -8,9 +8,9 @@
 //! `LN2_HI` is ln 2 cut to 32 significant bits, so `k * LN2_HI` is exact for |k| < 2^21, and
 //! `LN2_LO` is the remainder.
 
-use core::f64::consts::{LN_2, LOG2_E, LOG10_E};
+use core::f64::consts::{LN_2, LOG2_10, LOG2_E, LOG10_E};
 
-use super::{narrow, pick, poly};
+use super::{high, narrow, pick, poly};
 
 pub(crate) const LN2_HI: f64 = 0.6931471803691238;
 pub(crate) const LN2_LO: f64 = 1.9082149292705877e-10;
@@ -146,6 +146,17 @@ fn reduce2(x: f64) -> (f64, f64) {
 fn exp2_64(x: f64) -> f64 {
     let (shifted, f) = reduce2(limit(x, -1076.0, 1024.0));
     scale(1.0 + expm1_near(f * LN_2), shifted)
+}
+
+/// `10^x` in `f64`.
+#[inline]
+fn exp10_64(x: f64) -> f64 {
+    /// ln 10 cut to 26 bits, and the rest.
+    const LN10_HI: f64 = 2.3025850653648376;
+    const LN10_LO: f64 = 2.7629208037533617e-08;
+    let x = limit(x, -330.0, 310.0);
+    let head = high(x);
+    exp_times(head * LN10_HI, (x - head) * LN10_HI + x * LN10_LO, 1.0)
 }
 
 /// `e^x - 1` for the `f32` functions. Far out it is -1, or too large for an `f32`.
@@ -352,6 +363,16 @@ pub fn exp2(x: f32) -> f32 {
     exp2_narrow(f64::from(x))
 }
 
+/// `10` raised to `x`. Within 1 ulp.
+///
+/// ```
+/// assert_eq!(mantissa::exp10(3.0), 1000.0);
+/// ```
+#[inline]
+pub fn exp10(x: f32) -> f32 {
+    exp2_narrow(f64::from(x) * LOG2_10)
+}
+
 /// `e^x - 1`, accurate for small `x`. Within 2 ulp of `f32::exp_m1` (tested against `std`).
 #[inline]
 pub fn exp_m1(x: f32) -> f32 {
@@ -410,7 +431,7 @@ pub fn cbrt(x: f32) -> f32 {
 pub mod double {
     use core::f64::consts::LOG10_E;
 
-    use super::{cbrt64, exp2_64, exp64, expm1_64, ln1p_64, ln64, log2_64};
+    use super::{cbrt64, exp2_64, exp10_64, exp64, expm1_64, ln1p_64, ln64, log2_64};
 
     /// `e` raised to `x`. Within 4 ulp of `f64::exp` (tested against `std`).
     #[inline]
@@ -422,6 +443,12 @@ pub mod double {
     #[inline]
     pub fn exp2(x: f64) -> f64 {
         exp2_64(x)
+    }
+
+    /// `10` raised to `x`. Within 2 ulp.
+    #[inline]
+    pub fn exp10(x: f64) -> f64 {
+        exp10_64(x)
     }
 
     /// `e^x - 1`, accurate for small `x`. Within 4 ulp of `f64::exp_m1` (tested against `std`).

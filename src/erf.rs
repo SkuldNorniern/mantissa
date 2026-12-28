@@ -5,7 +5,7 @@
 //! `f32` and a longer one for `f64`.
 
 use super::exp::{exp_times, exp2_short};
-use super::{narrow, pick, poly};
+use super::{high, narrow, pick, poly};
 use core::f64::consts::LOG2_E;
 
 /// Where the two forms meet.
@@ -139,8 +139,8 @@ fn erfc_far(x: f64) -> f64 {
     }
     let factor = tail_factor(x, FAR64_CENTER, &FAR64);
     // x^2 in two parts: the square of the upper half is exact
-    let high = f64::from_bits(x.to_bits() & !((1 << 27) - 1));
-    exp_times(-(high * high), (high - x) * (high + x), factor)
+    let head = high(x);
+    exp_times(-(head * head), (head - x) * (head + x), factor)
 }
 
 /// `f64` versions of the functions in this file.

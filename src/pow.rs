@@ -8,10 +8,8 @@ use super::exp::{
     LN2_HI, LN2_LO, LOG64, MAGIC, MANTISSA_BITS, exp_times, is_positive_finite, limit, normalize,
     split, split_from,
 };
-use super::{narrow, poly};
+use super::{high, narrow, poly};
 
-/// The upper 26 bits of a significand: a product of two such values is exact.
-const HIGH_HALF: u64 = !((1 << 27) - 1);
 /// Cells in each table.
 const CELLS: usize = 32;
 /// The table index is the top 5 bits of the significand.
@@ -140,12 +138,6 @@ fn exp2_table(x: f64) -> f32 {
 #[inline]
 fn pow_short(x: f64, y: f64) -> f32 {
     exp2_table(y * log2_table(x))
-}
-
-/// `x` cut to 26 significant bits.
-#[inline]
-fn high(x: f64) -> f64 {
-    f64::from_bits(x.to_bits() & HIGH_HALF)
 }
 
 /// `ln x` of a normal positive `x` as a sum `(head, tail)`, good to about 2^-62. `head` has 26

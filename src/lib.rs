@@ -23,13 +23,14 @@ mod hyp;
 mod pow;
 mod rem;
 mod round;
+mod scale;
 mod trig;
 
 #[cfg(test)]
 mod tests;
 
 pub use erf::{erf, erfc};
-pub use exp::{cbrt, exp, exp_m1, exp2, ln, ln_1p, log, log2, log10};
+pub use exp::{cbrt, exp, exp_m1, exp2, exp10, ln, ln_1p, log, log2, log10};
 pub use fma::mul_add;
 pub use hyp::{acosh, asinh, atanh, cosh, sinh, tanh};
 pub use pow::powf;
@@ -37,6 +38,7 @@ pub use round::{
     abs, ceil, copysign, div_euclid, floor, fract, hypot, powi, rem_euclid, round, round_ties_even,
     signum, sqrt, trunc,
 };
+pub use scale::{frexp, ldexp};
 pub use trig::{acos, asin, atan, atan2, cos, sin, sin_cos, tan};
 
 #[cfg(test)]
@@ -52,7 +54,7 @@ use round::{sqrt_soft, sqrt64_soft};
 /// ```
 pub mod double {
     pub use crate::erf::double::{erf, erfc};
-    pub use crate::exp::double::{cbrt, exp, exp_m1, exp2, ln, ln_1p, log, log2, log10};
+    pub use crate::exp::double::{cbrt, exp, exp_m1, exp2, exp10, ln, ln_1p, log, log2, log10};
     pub use crate::fma::double::mul_add;
     pub use crate::hyp::double::{acosh, asinh, atanh, cosh, sinh, tanh};
     pub use crate::pow::double::powf;
@@ -60,6 +62,7 @@ pub mod double {
         abs, ceil, copysign, div_euclid, floor, fract, hypot, powi, rem_euclid, round,
         round_ties_even, signum, sqrt, trunc,
     };
+    pub use crate::scale::double::{frexp, ldexp};
     pub use crate::trig::double::{acos, asin, atan, atan2, cos, sin, sin_cos, tan};
 }
 
@@ -68,6 +71,12 @@ pub mod double {
 #[inline]
 fn narrow(x: f64) -> f32 {
     x as f32
+}
+
+/// `x` cut to 26 significant bits: the product of two such numbers is exact.
+#[inline]
+fn high(x: f64) -> f64 {
+    f64::from_bits(x.to_bits() & !((1 << 27) - 1))
 }
 
 /// Chooses `b` when `use_b`, else `a`, on the bit pattern so there is no branch.
