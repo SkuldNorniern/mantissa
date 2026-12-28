@@ -271,6 +271,10 @@ fn sin_cos_by<const S: usize, const C: usize>(
     sin: &[f64; S],
     cos: &[f64; C],
 ) -> (f64, f64) {
+    // nothing to take off, and the most common angles
+    if x.abs() <= FRAC_PI_4 {
+        return (sin_kernel(x, sin), cos_kernel(x, cos));
+    }
     let (r, q) = reduce(x);
     let (s, c) = (sin_kernel(r, sin), cos_kernel(r, cos));
     let odd = q & 1 == 1;
@@ -285,13 +289,21 @@ fn sin_cos_short(x: f32) -> (f64, f64) {
     sin_cos_by(f64::from(x), &SIN32, &COS32)
 }
 
+/// `less_quarters` in two parts, enough for an `f32` result.
+#[inline]
+fn less_quarters_short(x: f64, q: f64) -> f64 {
+    /// What `PIO2_1` is short of pi/2.
+    const PIO2_REST: f64 = 6.077100506506192e-11;
+    (x - q * PIO2_1) - q * PIO2_REST
+}
+
 /// `sin x` for |x| up to `FAST_LIMIT`, for an `f32` result. From the nearest multiple of pi, so
 /// there is one polynomial and no quadrant to pick.
 #[inline]
 pub(crate) fn sin_fast(x: f32) -> f32 {
     let x = f64::from(x);
     let shifted = x * FRAC_1_PI + MAGIC;
-    let r = less_quarters(x, 2.0 * (shifted - MAGIC));
+    let r = less_quarters_short(x, 2.0 * (shifted - MAGIC));
     narrow(flip(sin_kernel(r, &SIN32_WIDE), shifted.to_bits() & 1 == 1))
 }
 
@@ -300,9 +312,12 @@ pub(crate) fn sin_fast(x: f32) -> f32 {
 pub(crate) fn cos_fast(x: f32) -> f32 {
     let x = f64::from(x);
     let shifted = (x * FRAC_1_PI - 0.5) + MAGIC;
-    let r = less_quarters(x, 2.0 * (shifted - MAGIC) + 1.0);
+    let r = less_quarters_short(x, 2.0 * (shifted - MAGIC) + 1.0);
     narrow(flip(sin_kernel(r, &SIN32_WIDE), shifted.to_bits() & 1 == 0))
 }
+
+/// Up to here, just below pi/2, `sin` and `cos` skip the search for the nearest multiple of pi.
+const SMALL: f32 = 1.57;
 
 /// Whether `sin_fast` and `cos_fast` take `x`.
 #[inline]
@@ -434,7 +449,10 @@ fn acos_by<const N: usize>(x: f64, coeffs: &[f64; N]) -> f64 {
 /// ```
 #[inline]
 pub fn sin(x: f32) -> f32 {
-    if is_fast(x) {
+    if super::abs(x) <= SMALL {
+        // what `sin_fast` does with no multiple of pi to take off
+        narrow(sin_kernel(f64::from(x), &SIN32_WIDE))
+    } else if is_fast(x) {
         sin_fast(x)
     } else {
         sin_cos_large(x).0
@@ -445,7 +463,11 @@ pub fn sin(x: f32) -> f32 {
 /// `NaN` for infinite `x`.
 #[inline]
 pub fn cos(x: f32) -> f32 {
-    if is_fast(x) {
+    if super::abs(x) <= SMALL {
+        // what `cos_fast` does with only the first pi/2 to take off
+        let r = less_quarters_short(f64::from(super::abs(x)), 1.0);
+        narrow(-sin_kernel(r, &SIN32_WIDE))
+    } else if is_fast(x) {
         cos_fast(x)
     } else {
         sin_cos_large(x).1
