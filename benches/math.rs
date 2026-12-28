@@ -111,19 +111,20 @@ fn binary64(
     report(name, a, s);
 }
 
-/// One `f32` function over a whole slice, where the loop can vectorize.
-fn slice32(name: &str, xs: &[f64], ours: impl Fn(f32) -> f32, std_fn: impl Fn(f32) -> f32) {
+/// One function of `mantissa::slice` against a loop over the one of `std`.
+fn slice32(name: &str, xs: &[f64], ours: impl Fn(&mut [f32]), std_fn: impl Fn(f32) -> f32) {
     let xs = to32(xs);
-    let mut out = vec![0.0f32; SAMPLES];
+    let mut out = xs.clone();
     let mut time = |f: &dyn Fn(&mut [f32])| {
         let start = Instant::now();
         for _ in 0..ROUNDS {
+            out.copy_from_slice(&xs);
             f(black_box(&mut out));
         }
         start.elapsed().as_secs_f64() * 1e9 / (f64::from(ROUNDS) * SAMPLES as f64)
     };
-    let a = time(&|out| out.iter_mut().zip(&xs).for_each(|(o, &x)| *o = ours(x)));
-    let s = time(&|out| out.iter_mut().zip(&xs).for_each(|(o, &x)| *o = std_fn(x)));
+    let a = time(&ours);
+    let s = time(&|out| out.iter_mut().for_each(|x| *x = std_fn(*x)));
     report(name, a, s);
 }
 
@@ -197,16 +198,21 @@ fn main() {
 
     println!("{:-<64}", "");
     println!("f32 over a slice");
-    slice32("exp", &exps, m::exp, f32::exp);
-    slice32("exp2", &exps, m::exp2, f32::exp2);
-    slice32("exp_m1", &small, m::exp_m1, f32::exp_m1);
-    slice32("ln", &positive, m::ln, f32::ln);
-    slice32("log2", &positive, m::log2, f32::log2);
-    slice32("tanh", &hyp, m::tanh, f32::tanh);
-    slice32("sin", &angles, m::sin, f32::sin);
-    slice32("atan", &angles, m::atan, f32::atan);
-    slice32("cbrt", &wide, m::cbrt, f32::cbrt);
-    slice32("powf(2.4)", &transfer, |x| m::powf(x, 2.4), |x| x.powf(2.4));
+    slice32("exp", &exps, m::slice::exp, f32::exp);
+    slice32("exp2", &exps, m::slice::exp2, f32::exp2);
+    slice32("exp_m1", &small, m::slice::exp_m1, f32::exp_m1);
+    slice32("ln", &positive, m::slice::ln, f32::ln);
+    slice32("log2", &positive, m::slice::log2, f32::log2);
+    slice32("tanh", &hyp, m::slice::tanh, f32::tanh);
+    slice32("sin", &angles, m::slice::sin, f32::sin);
+    slice32("atan", &angles, m::slice::atan, f32::atan);
+    slice32("cbrt", &wide, m::slice::cbrt, f32::cbrt);
+    slice32(
+        "powf(2.4)",
+        &transfer,
+        |xs| xs.iter_mut().for_each(|x| *x = m::powf(*x, 2.4)),
+        |x| x.powf(2.4),
+    );
 
     println!("{:-<64}", "");
     println!("f64 (mantissa::double::*)");

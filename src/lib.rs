@@ -2,7 +2,8 @@
 //! with and without `std` and on every target.
 //!
 //! The `f32` functions are at the crate root. The `f64` functions are in [`double`]. Transcendental
-//! functions evaluate in `f64` and round once to `f32`.
+//! functions evaluate in `f64` and round once to `f32`. [`mod@slice`] runs them over many numbers with
+//! the vector instructions the CPU has.
 //!
 //! [`sqrt`] and [`double::sqrt`] use the hardware instruction where the target has one. Both are
 //! correctly rounded.
@@ -25,6 +26,7 @@ mod pow;
 mod rem;
 mod round;
 mod scale;
+pub mod slice;
 mod trig;
 
 #[cfg(test)]

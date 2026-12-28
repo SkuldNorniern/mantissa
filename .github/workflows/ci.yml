@@ -60,10 +60,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7.0.1
-      - uses: dtolnay/rust-toolchain@1.85.0
-      # std's own asinh and acosh are off there, so no sweeps against it
-      - run: cargo check --all-targets
-      - run: cargo test --doc
+      - uses: dtolnay/rust-toolchain@1.89.0
+      # asinh and acosh of this std are off, so no sweeps against those
+      - run: cargo test -- --skip hyperbolic --skip edges
 
   no_std:
     name: no_std (${{ matrix.target }})
