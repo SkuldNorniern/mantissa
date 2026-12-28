@@ -174,19 +174,13 @@ pub fn sqrt(x: f32) -> f32 {
 /// ```
 #[inline]
 pub fn hypot(x: f32, y: f32) -> f32 {
-    let (a, b) = (abs(x), abs(y));
-    if a.is_infinite() || b.is_infinite() {
+    let (a, b) = (f64::from(x), f64::from(y));
+    // the squares of any two `f32` are exact and fit
+    let sum = a * a + b * b;
+    if sum.is_nan() && (x.is_infinite() || y.is_infinite()) {
         return f32::INFINITY;
     }
-    if a.is_nan() || b.is_nan() {
-        return f32::NAN;
-    }
-    let (big, small) = if a >= b { (a, b) } else { (b, a) };
-    if big == 0.0 {
-        return 0.0;
-    }
-    let ratio = small / big;
-    big * sqrt(1.0 + ratio * ratio)
+    narrow(sqrt64(sum))
 }
 
 /// Integer square root of the significand, then one rounding to 24 bits. Exact for every input.
@@ -274,6 +268,8 @@ fn powi64(x: f64, n: i32) -> f64 {
 /// `f64` versions of the functions in this file.
 pub mod double {
     const TWO_52: f64 = 4_503_599_627_370_496.0;
+
+    use core::ops::Range;
 
     use super::{SIGN64, powi64};
     use crate::rem::rem64;
@@ -392,7 +388,14 @@ pub mod double {
     /// Length of the vector `(x, y)`, without overflow. Within 2 ulp of `f64::hypot` (tested).
     #[inline]
     pub fn hypot(x: f64, y: f64) -> f64 {
+        /// The square of a side in it is normal, and so is the sum of two.
+        const SAFE: Range<f64> = 1e-140..1e150;
         let (a, b) = (abs(x), abs(y));
+        // the smaller square may underflow, it counts for nothing then
+        let sum = a * a + b * b;
+        if SAFE.contains(&(a + b)) {
+            return super::sqrt64(sum);
+        }
         if a.is_infinite() || b.is_infinite() {
             return f64::INFINITY;
         }
