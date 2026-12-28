@@ -59,7 +59,7 @@ fn ns_per_call<T: Copy>(inputs: &[T], mut f: impl FnMut(T) -> u64) -> f64 {
 
 fn report(name: &str, ours: f64, std_ns: f64) {
     println!(
-        "{name:<14} aurea {ours:7.2} ns  std {std_ns:7.2} ns  x{:.2}",
+        "{name:<14} ours {ours:7.2} ns  std {std_ns:7.2} ns  x{:.2}",
         std_ns / ours
     );
 }
