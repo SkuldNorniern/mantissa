@@ -92,6 +92,16 @@ macro_rules! over_slices {
 }
 
 over_slices! {
+    /// Square root of each value.
+    sqrt: map;
+    /// Each value rounded down.
+    floor: map;
+    /// Each value rounded up.
+    ceil: map;
+    /// Each value rounded to the nearest whole number, halves away from zero.
+    round: map;
+    /// Each value without its fraction.
+    trunc: map;
     /// `e` raised to each value.
     exp: map;
     /// `2` raised to each value.
