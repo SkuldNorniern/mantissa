@@ -3,7 +3,7 @@
 //! Between -12 and 12 the argument is stepped into [2, 3], where a Remez fit takes it. Above 12 it
 //! is Stirling's series, and below -12 the reflection `gamma(-a) = -pi / (a sin(pi a) gamma(a))`.
 
-use super::exp::exp_times;
+use super::exp::{exp_times, ln_short};
 use super::table::ln_fine;
 use super::{high, narrow, poly};
 use crate::exp::double::ln;
@@ -91,11 +91,41 @@ const SERIES: [f64; 8] = [
     -0.029550653594771242,
 ];
 
-/// What `ln(gamma(x))` is above `(x - 1/2) ln x - x + ln(2 pi) / 2`, for x from 12 up.
+/// `SERIES` fitted for x from 3 up, relative error of `ln(gamma(x))` 2^-63.2.
+const SERIES_LOW: [f64; 12] = [
+    0.08333333333333301,
+    -0.002777777777607551,
+    0.0007936507606906674,
+    -0.0005952347552780683,
+    0.0008415449731835816,
+    -0.0019091244454328819,
+    0.006170101733243612,
+    -0.0245264691658928,
+    0.09904046757293426,
+    -0.33304139329870286,
+    0.7595061253358203,
+    -0.840120876885915,
+];
+
+/// As `SERIES_LOW`, relative error 2^-51.
+const SERIES_SHORT: [f64; 8] = [
+    0.08333333333271832,
+    -0.0027777776272351245,
+    0.0007936372593415251,
+    -0.0005946165443990373,
+    0.000825047674608973,
+    -0.001635045060959451,
+    0.003235422632052923,
+    -0.0038174025515467806,
+];
+const HALF_LN_2PI: f64 = 0.9189385332046728;
+
+/// What `ln(gamma(x))` is above `(x - 1/2) ln x - x + ln(2 pi) / 2`, for x from 12 up
+/// with `SERIES`, from 3 up with `SERIES_LOW`.
 #[inline]
-fn series(x: f64) -> f64 {
+fn series<const N: usize>(x: f64, terms: &[f64; N]) -> f64 {
     let inverse = 1.0 / x;
-    inverse * poly(inverse * inverse, &SERIES)
+    inverse * poly(inverse * inverse, terms)
 }
 
 /// `gamma x` for x from 12 to 180.
@@ -109,7 +139,7 @@ fn gamma_stirling(x: f64) -> f64 {
     let exponent = large - x;
     let lost = (large - exponent) - x;
     let rest = (power - power_head) * head + power * tail;
-    exp_times(exponent, lost + rest + series(x), SQRT_2PI)
+    exp_times(exponent, lost + rest + series(x, &SERIES), SQRT_2PI)
 }
 
 /// `gamma x` by steps of 1 into [2, 3].
@@ -164,15 +194,20 @@ fn ln_gamma_near(x: f64) -> f64 {
 
 /// `ln(gamma x)` for x from 1/2 up.
 fn ln_gamma_positive(x: f64) -> f64 {
-    const HALF_LN_2PI: f64 = 0.9189385332046728;
     if x <= 3.0 {
         ln_gamma_near(x)
-    } else if x < STIRLING {
-        ln(gamma_stepped(x))
     } else {
-        let l = ln(x);
-        x * (l - 1.0) + (HALF_LN_2PI - 0.5 * l + series(x))
+        let (head, tail) = ln_fine(x, 0.0);
+        let rest = HALF_LN_2PI - 0.5 * head + series(x, &SERIES_LOW);
+        x * (head - 1.0) + ((x - 0.5) * tail + rest)
     }
+}
+
+/// `ln(gamma x)` for x from 3 up, with the digits an `f32` needs.
+#[inline]
+fn ln_gamma_short(x: f64) -> f64 {
+    let l = ln_short(x);
+    x * (l - 1.0) + (HALF_LN_2PI - 0.5 * l + series(x, &SERIES_SHORT))
 }
 
 /// `gamma x`, which is `(x - 1)!` for whole `x`. `NaN` for negative whole numbers, `inf` from 35.05
@@ -195,7 +230,11 @@ pub fn gamma(x: f32) -> f32 {
 /// ```
 #[inline]
 pub fn ln_gamma(x: f32) -> (f32, i32) {
-    let (ln, sign) = double::ln_gamma(x.into());
+    let x = f64::from(x);
+    if x > 3.0 && x < f64::INFINITY {
+        return (narrow(ln_gamma_short(x)), 1);
+    }
+    let (ln, sign) = double::ln_gamma(x);
     (narrow(ln), sign)
 }
 
@@ -348,6 +387,7 @@ mod tests {
         assert_eq!(double::ln_gamma(-0.0), (f64::INFINITY, -1));
         assert_eq!(double::ln_gamma(-3.0), (f64::INFINITY, 1));
         assert_eq!(double::ln_gamma(f64::NEG_INFINITY).0, f64::INFINITY);
+        assert_eq!(ln_gamma(f32::INFINITY).0, f32::INFINITY);
         assert_eq!(double::ln_gamma(1e306).0, f64::INFINITY);
         assert!(double::ln_gamma(f64::NAN).0.is_nan());
     }
