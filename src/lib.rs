@@ -17,6 +17,7 @@
 #![deny(unsafe_code)]
 
 mod exp;
+mod fma;
 mod hyp;
 mod pow;
 mod rem;
@@ -27,11 +28,12 @@ mod trig;
 mod tests;
 
 pub use exp::{cbrt, exp, exp_m1, exp2, ln, ln_1p, log, log2, log10};
+pub use fma::mul_add;
 pub use hyp::{acosh, asinh, atanh, cosh, sinh, tanh};
 pub use pow::powf;
 pub use round::{
-    abs, ceil, copysign, div_euclid, floor, fract, hypot, mul_add, powi, rem_euclid, round, signum,
-    sqrt, trunc,
+    abs, ceil, copysign, div_euclid, floor, fract, hypot, powi, rem_euclid, round, round_ties_even,
+    signum, sqrt, trunc,
 };
 pub use trig::{acos, asin, atan, atan2, cos, sin, sin_cos, tan};
 
@@ -48,11 +50,12 @@ use round::{sqrt_soft, sqrt64_soft};
 /// ```
 pub mod double {
     pub use crate::exp::double::{cbrt, exp, exp_m1, exp2, ln, ln_1p, log, log2, log10};
+    pub use crate::fma::double::mul_add;
     pub use crate::hyp::double::{acosh, asinh, atanh, cosh, sinh, tanh};
     pub use crate::pow::double::powf;
     pub use crate::round::double::{
-        abs, ceil, copysign, div_euclid, floor, fract, hypot, mul_add, powi, rem_euclid, round,
-        signum, sqrt, trunc,
+        abs, ceil, copysign, div_euclid, floor, fract, hypot, powi, rem_euclid, round,
+        round_ties_even, signum, sqrt, trunc,
     };
     pub use crate::trig::double::{acos, asin, atan, atan2, cos, sin, sin_cos, tan};
 }

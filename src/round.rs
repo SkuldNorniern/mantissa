@@ -1,5 +1,4 @@
-//! Rounding, sign operations, square root, hypot, Euclidean division, integer powers and
-//! multiply-add. Rounding and sign operations are exact. `sqrt` is correctly rounded on every
+//! Rounding, sign operations, square root, hypot, Euclidean division and integer powers. Rounding and sign operations are exact. `sqrt` is correctly rounded on every
 //! target. The `f32` functions are at the crate root; the `f64` ones are in [`double`].
 
 use super::narrow;
@@ -56,6 +55,23 @@ pub fn round(x: f32) -> f32 {
     t - when(abs(x - t) >= 0.5, -copysign(1.0, x))
 }
 
+/// Rounds to the nearest integer, halves to the even one. Exact.
+///
+/// ```
+/// assert_eq!(mantissa::round_ties_even(2.5), 2.0);
+/// assert_eq!(mantissa::round_ties_even(3.5), 4.0);
+/// ```
+#[inline]
+pub fn round_ties_even(x: f32) -> f32 {
+    /// From 2^23 up every `f32` is whole.
+    const TWO_23: f32 = 8_388_608.0;
+    if abs(x) < TWO_23 {
+        copysign((abs(x) + TWO_23) - TWO_23, x)
+    } else {
+        x
+    }
+}
+
 /// The part after the decimal point, with the sign of `x`. Exact.
 #[inline]
 pub fn fract(x: f32) -> f32 {
@@ -81,13 +97,6 @@ pub fn signum(x: f32) -> f32 {
 #[inline]
 pub fn copysign(x: f32, s: f32) -> f32 {
     f32::from_bits((x.to_bits() & !SIGN32) | (s.to_bits() & SIGN32))
-}
-
-/// `a * b + c`. The product is exact in `f64`, so the only extra rounding is the one from
-/// `f64` to `f32`: the result can differ from a fused operation by one `f32` ulp.
-#[inline]
-pub fn mul_add(a: f32, b: f32, c: f32) -> f32 {
-    narrow(f64::from(a) * f64::from(b) + f64::from(c))
 }
 
 /// Division that rounds toward negative infinity when `rhs` is positive and toward positive
@@ -313,6 +322,16 @@ pub mod double {
         t - when(abs(x - t) >= 0.5, -copysign(1.0, x))
     }
 
+    /// Rounds to the nearest integer, halves to the even one. Exact.
+    #[inline]
+    pub fn round_ties_even(x: f64) -> f64 {
+        if abs(x) < TWO_52 {
+            copysign(nearest(x), x)
+        } else {
+            x
+        }
+    }
+
     /// The part after the decimal point, with the sign of `x`. Exact.
     #[inline]
     pub fn fract(x: f64) -> f64 {
@@ -338,13 +357,6 @@ pub mod double {
     #[inline]
     pub fn copysign(x: f64, s: f64) -> f64 {
         f64::from_bits((x.to_bits() & !SIGN64) | (s.to_bits() & SIGN64))
-    }
-
-    /// `a * b + c` with two roundings (the product is rounded before the sum). Within 1 ulp of
-    /// the fused result for operands of moderate size; `f64::mul_add` is fused.
-    #[inline]
-    pub fn mul_add(a: f64, b: f64, c: f64) -> f64 {
-        a * b + c
     }
 
     /// Euclidean division, as [`super::div_euclid`] on `f32`.

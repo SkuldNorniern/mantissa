@@ -45,10 +45,14 @@ fn ulps64(a: f64, b: f64) -> u64 {
     u64::try_from((ordered64(a) - ordered64(b)).unsigned_abs()).unwrap_or(u64::MAX)
 }
 
-struct Lcg(u64);
+pub(crate) struct Lcg(u64);
 
 impl Lcg {
-    fn next_u64(&mut self) -> u64 {
+    pub(crate) fn new(seed: u64) -> Self {
+        Self(seed)
+    }
+
+    pub(crate) fn next_u64(&mut self) -> u64 {
         self.0 = self
             .0
             .wrapping_mul(6_364_136_223_846_793_005)
@@ -56,24 +60,24 @@ impl Lcg {
         self.0
     }
 
-    fn next_u32(&mut self) -> u32 {
+    pub(crate) fn next_u32(&mut self) -> u32 {
         (self.next_u64() >> 32) as u32
     }
 
-    fn unit(&mut self) -> f32 {
+    pub(crate) fn unit(&mut self) -> f32 {
         self.next_u32() as f32 / u32::MAX as f32
     }
 
-    fn range(&mut self, lo: f32, hi: f32) -> f32 {
+    pub(crate) fn range(&mut self, lo: f32, hi: f32) -> f32 {
         lo + (hi - lo) * self.unit()
     }
 
-    fn range64(&mut self, lo: f64, hi: f64) -> f64 {
+    pub(crate) fn range64(&mut self, lo: f64, hi: f64) -> f64 {
         let u = (self.next_u64() >> 11) as f64 / (1u64 << 53) as f64;
         lo + (hi - lo) * u
     }
 
-    fn finite(&mut self) -> f32 {
+    pub(crate) fn finite(&mut self) -> f32 {
         loop {
             let v = f32::from_bits(self.next_u32());
             if v.is_finite() {
@@ -82,7 +86,7 @@ impl Lcg {
         }
     }
 
-    fn finite64(&mut self) -> f64 {
+    pub(crate) fn finite64(&mut self) -> f64 {
         loop {
             let v = f64::from_bits(self.next_u64());
             if v.is_finite() {
@@ -214,6 +218,12 @@ fn rounding_matches_std_over_a_dense_sweep() {
         assert_eq!(floor(v).to_bits(), v.floor().to_bits(), "floor({v})");
         assert_eq!(ceil(v).to_bits(), v.ceil().to_bits(), "ceil({v})");
         assert_eq!(round(v).to_bits(), v.round().to_bits(), "round({v})");
+        let even = v.round_ties_even();
+        assert_eq!(
+            round_ties_even(v).to_bits(),
+            even.to_bits(),
+            "ties to even({v})"
+        );
         assert_eq!(trunc(v).to_bits(), v.trunc().to_bits(), "trunc({v})");
         assert_eq!(fract(v).to_bits(), v.fract().to_bits(), "fract({v})");
     }
@@ -231,6 +241,12 @@ fn rounding_preserves_signed_zero_infinity_and_nan() {
     assert_eq!(round(-0.5), -1.0);
     assert_eq!(round(2.5), 3.0);
     assert!(floor(f32::NAN).is_nan() && ceil(f32::NAN).is_nan() && round(f32::NAN).is_nan());
+}
+
+#[test]
+fn halves_round_to_the_even_side() {
+    assert_eq!(round_ties_even(2.5), 2.0);
+    assert_eq!(round_ties_even(-3.5), -4.0);
 }
 
 #[test]
@@ -595,6 +611,11 @@ fn f64_rounding_matches_std_over_a_dense_sweep() {
             "round({v})"
         );
         assert_eq!(
+            double::round_ties_even(v).to_bits(),
+            v.round_ties_even().to_bits(),
+            "ties to even({v})"
+        );
+        assert_eq!(
             double::trunc(v).to_bits(),
             v.trunc().to_bits(),
             "trunc({v})"
@@ -608,6 +629,8 @@ fn f64_rounding_matches_std_over_a_dense_sweep() {
     }
     assert_eq!(double::round(-0.5), -1.0);
     assert_eq!(double::round(2.5), 3.0);
+    assert_eq!(double::round_ties_even(2.5), 2.0);
+    assert_eq!(double::round_ties_even(-3.5), -4.0);
     assert_eq!(double::ceil(-0.5).to_bits(), (-0.0f64).to_bits());
     assert_eq!(double::round(-0.4).to_bits(), (-0.0f64).to_bits());
     assert!(double::floor(f64::NAN).is_nan());
