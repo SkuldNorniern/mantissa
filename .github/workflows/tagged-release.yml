@@ -31,5 +31,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          prerelease=()
+          if [[ "$GITHUB_REF_NAME" == *-* ]]; then prerelease+=(--prerelease); fi
           gh release create "$GITHUB_REF_NAME" target/package/*.crate \
-            --title "mantissa $GITHUB_REF_NAME" --notes-file release_notes.md
+            --title "mantissa $GITHUB_REF_NAME" --notes-file release_notes.md "${prerelease[@]}"
