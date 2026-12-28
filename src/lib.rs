@@ -85,11 +85,12 @@ fn high(x: f64) -> f64 {
     f64::from_bits(x.to_bits() & !((1 << 27) - 1))
 }
 
-/// Chooses `b` when `use_b`, else `a`, on the bit pattern so there is no branch.
+/// Chooses `b` when `use_b`, else `a`, without a branch: which one is as good as random.
 #[inline]
 fn pick(a: f64, b: f64, use_b: bool) -> f64 {
-    let m = 0u64.wrapping_sub(u64::from(use_b));
-    f64::from_bits((a.to_bits() & !m) | (b.to_bits() & m))
+    // written with xor: an and-or mask is turned back into a branch
+    let (a, b) = (a.to_bits(), b.to_bits());
+    f64::from_bits(a ^ ((a ^ b) & 0u64.wrapping_sub(u64::from(use_b))))
 }
 
 /// Evaluates `c[0] + c[1] u + ... + c[N-1] u^(N-1)` by Estrin's scheme: pairs are combined with

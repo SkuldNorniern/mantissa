@@ -276,7 +276,16 @@ fn sin_cos_by<const S: usize, const C: usize>(
     if x.abs() <= FRAC_PI_4 {
         return (sin_kernel(x, sin), cos_kernel(x, cos));
     }
-    let (r, q) = reduce(x);
+    turn(reduce(x), sin, cos)
+}
+
+/// The sine and cosine of `r + q * pi/2`.
+#[inline]
+fn turn<const S: usize, const C: usize>(
+    (r, q): (f64, u64),
+    sin: &[f64; S],
+    cos: &[f64; C],
+) -> (f64, f64) {
     let (s, c) = (sin_kernel(r, sin), cos_kernel(r, cos));
     let odd = q & 1 == 1;
     (
@@ -359,8 +368,7 @@ fn atan2_by<const N: usize>(y: f64, x: f64, coeffs: &[f64; N]) -> f64 {
         (quarters, t)
     };
     let rest = t * z * poly(z, coeffs) + quarters * (0.5 * PIO2_TAIL);
-    let a = quarters * FRAC_PI_4 + (t + rest);
-    if y.is_sign_negative() { -a } else { a }
+    flip(quarters * FRAC_PI_4 + (t + rest), y.is_sign_negative())
 }
 
 /// `atan2` where the ratio is not a number: both zero, both infinite, or `NaN`.
@@ -422,23 +430,21 @@ fn asin_near<const N: usize>(a: f64, coeffs: &[f64; N]) -> (bool, f64) {
 #[inline]
 fn asin_by<const N: usize>(x: f64, coeffs: &[f64; N]) -> f64 {
     let (far, near) = asin_near(x.abs(), coeffs);
-    let a = if far {
-        FRAC_PI_2 - (2.0 * near - PIO2_TAIL)
-    } else {
-        near
-    };
+    let a = pick(near, FRAC_PI_2 - (2.0 * near - PIO2_TAIL), far);
     super::round::double::copysign(a, x)
 }
 
 #[inline]
 fn acos_by<const N: usize>(x: f64, coeffs: &[f64; N]) -> f64 {
     let (far, near) = asin_near(x.abs(), coeffs);
-    match (far, x.is_sign_negative()) {
-        (true, false) => 2.0 * near,
-        (true, true) => PI - (2.0 * near - 2.0 * PIO2_TAIL),
-        (false, false) => FRAC_PI_2 - (near - PIO2_TAIL),
-        (false, true) => FRAC_PI_2 + (near + PIO2_TAIL),
-    }
+    let negative = x.is_sign_negative();
+    // from 0 or pi where far, else from pi/2
+    let start = pick(FRAC_PI_2, pick(0.0, PI, negative), far);
+    let tail = pick(PIO2_TAIL, pick(0.0, 2.0 * PIO2_TAIL, negative), far);
+    let off = pick(near, 2.0 * near, far);
+    // up from 0 and from pi/2 below 0, else down
+    let off = flip(off, far == negative);
+    start + (off + tail)
 }
 
 /// Sine of `x` radians. Within 1 ulp of `f32::sin` on every finite input (tested against `std`).
