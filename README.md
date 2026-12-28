@@ -23,6 +23,8 @@ assert_eq!(xs, [1.0, 2.0, 4.0]);
 - ARM64: NEON
 - others: what the build has turned on, such as `simd128` for wasm
 
+`sqrt`, `floor`, `ceil`, `round` and `trunc` are there too, 0.05 ns on AVX-512 and 0.2 to 0.5 on SSE2.
+
 Results are the same bits on all of them, and the same as one call at a time.
 
 ## Speed
@@ -33,7 +35,7 @@ ns per `f32`, lower is better. The first four are `mantissa::slice`, `std` and `
 |---|---|---|---|---|---|---|
 | `exp` | 1.2 | 0.7 | 0.6 | 0.4 | 1.1 | 2.8 |
 | `ln` | 1.4 | 0.8 | 0.7 | 0.4 | 1.5 | 2.4 |
-| `sin` | 1.3 | 0.7 | 0.7 | 0.4 | 2.9 | 1.7 |
+| `sin` | 1.1 | 0.6 | 0.6 | 0.3 | 2.9 | 1.7 |
 | `tanh` | 1.7 | 1.0 | 0.9 | 0.5 | 4.7 | 5.9 |
 | `atan` | 2.1 | 1.0 | 1.1 | 0.6 | 2.6 | 2.0 |
 | `cbrt` | 1.4 | 0.9 | 0.8 | 0.4 | 4.8 | 2.3 |
@@ -41,7 +43,7 @@ ns per `f32`, lower is better. The first four are `mantissa::slice`, `std` and `
 
 Ryzen 9 9900X, Windows, Rust 1.100. `std` is the C library's, so it differs by system.
 
-One call at a time is slower, `std` wins some there: `exp` 3.2 to 1.1, `ln` 4.2 to 1.7, `sin` 3.6 to 3.4, `powf` 6.0 to 4.2. `tanh`, `cbrt` and `exp10` are faster than `std`. `cargo bench` runs all of them.
+One call at a time is slower, `std` wins some there: `exp` 3.2 to 1.1, `ln` 4.2 to 1.7, `powf` 6.0 to 4.2. `sin`, `tanh`, `cbrt` and `exp10` are faster than `std`. `cargo bench` runs all of them.
 
 ## Accuracy
 
