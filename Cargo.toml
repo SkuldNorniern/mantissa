@@ -1,0 +1,38 @@
+[package]
+name = "mantissa"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.89"
+description = "Float math from core alone: the same results with and without std, on every target"
+license = "Apache-2.0"
+repository = "https://github.com/SkuldNorniern/mantissa"
+keywords = ["math", "float", "no_std", "libm"]
+categories = ["mathematics", "no-std"]
+exclude = [".github"]
+
+[lints.rust]
+missing_docs = "warn"
+unnameable_types = "warn"
+missing_debug_implementations = "warn"
+
+[lints.clippy]
+absolute_paths = "deny"
+unwrap_used = "deny"
+cognitive_complexity = "deny"
+panic = "deny"
+cast_possible_truncation = "deny"
+cast_sign_loss = "deny"
+cast_lossless = "deny"
+return_self_not_must_use = "deny"
+
+[[bench]]
+name = "math"
+harness = false
+
+# the sweeps are slow unoptimized, overflow checks stay on
+[profile.test]
+opt-level = 2
+
+# one codegen unit: bench numbers stay put when unrelated code moves
+[profile.bench]
+codegen-units = 1
