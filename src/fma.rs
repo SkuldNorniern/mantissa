@@ -4,7 +4,7 @@
 #[cfg(any(
     test,
     not(any(
-        target_arch = "aarch64",
+        all(target_arch = "aarch64", target_feature = "neon"),
         all(target_arch = "x86_64", target_feature = "fma")
     ))
 ))]
@@ -26,12 +26,12 @@ pub fn mul_add(a: f32, b: f32, c: f32) -> f32 {
 }
 
 /// `a * b + c`, rounded once. Same result as `f32::mul_add`.
-#[cfg(target_arch = "aarch64")]
+#[cfg(all(target_arch = "aarch64", target_feature = "neon"))]
 #[inline]
 #[allow(unsafe_code)]
 pub fn mul_add(a: f32, b: f32, c: f32) -> f32 {
     use core::arch::aarch64::{vdup_n_f32, vfma_f32, vget_lane_f32};
-    // SAFETY: NEON is part of the aarch64 baseline.
+    // SAFETY: the build has the `neon` feature on.
     unsafe { vget_lane_f32::<0>(vfma_f32(vdup_n_f32(c), vdup_n_f32(a), vdup_n_f32(b))) }
 }
 
@@ -42,7 +42,7 @@ pub fn mul_add(a: f32, b: f32, c: f32) -> f32 {
 /// assert_eq!(mantissa::mul_add(x, x, -1.0), x.mul_add(x, -1.0));
 /// ```
 #[cfg(not(any(
-    target_arch = "aarch64",
+    all(target_arch = "aarch64", target_feature = "neon"),
     all(target_arch = "x86_64", target_feature = "fma")
 )))]
 #[inline]
@@ -63,18 +63,18 @@ pub mod double {
     }
 
     /// `a * b + c`, rounded once. Same result as `f64::mul_add`.
-    #[cfg(target_arch = "aarch64")]
+    #[cfg(all(target_arch = "aarch64", target_feature = "neon"))]
     #[inline]
     #[allow(unsafe_code)]
     pub fn mul_add(a: f64, b: f64, c: f64) -> f64 {
         use core::arch::aarch64::{vdup_n_f64, vfma_f64, vget_lane_f64};
-        // SAFETY: NEON is part of the aarch64 baseline.
+        // SAFETY: the build has the `neon` feature on.
         unsafe { vget_lane_f64::<0>(vfma_f64(vdup_n_f64(c), vdup_n_f64(a), vdup_n_f64(b))) }
     }
 
     /// `a * b + c`, rounded once. Same result as `f64::mul_add`.
     #[cfg(not(any(
-        target_arch = "aarch64",
+        all(target_arch = "aarch64", target_feature = "neon"),
         all(target_arch = "x86_64", target_feature = "fma")
     )))]
     #[inline]

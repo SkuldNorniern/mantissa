@@ -140,27 +140,30 @@ pub fn powi(x: f32, n: i32) -> f32 {
 /// assert_eq!(mantissa::sqrt(2.0), 2f32.sqrt());
 /// assert!(mantissa::sqrt(-1.0).is_nan());
 /// ```
-#[cfg(target_arch = "x86_64")]
+#[cfg(all(target_arch = "x86_64", target_feature = "sse2"))]
 #[inline]
 #[allow(unsafe_code)]
 pub fn sqrt(x: f32) -> f32 {
     use core::arch::x86_64::{_mm_cvtss_f32, _mm_set_ss, _mm_sqrt_ss};
-    // SAFETY: SSE is part of the x86_64 baseline, so these intrinsics are always available.
+    // SAFETY: the build has the `sse2` feature on.
     unsafe { _mm_cvtss_f32(_mm_sqrt_ss(_mm_set_ss(x))) }
 }
 
 /// Square root, correctly rounded.
-#[cfg(target_arch = "aarch64")]
+#[cfg(all(target_arch = "aarch64", target_feature = "neon"))]
 #[inline]
 #[allow(unsafe_code)]
 pub fn sqrt(x: f32) -> f32 {
     use core::arch::aarch64::{vdup_n_f32, vget_lane_f32, vsqrt_f32};
-    // SAFETY: NEON is part of the aarch64 baseline, so these intrinsics are always available.
+    // SAFETY: the build has the `neon` feature on.
     unsafe { vget_lane_f32::<0>(vsqrt_f32(vdup_n_f32(x))) }
 }
 
 /// Square root, correctly rounded.
-#[cfg(not(any(target_arch = "x86_64", target_arch = "aarch64")))]
+#[cfg(not(any(
+    all(target_arch = "x86_64", target_feature = "sse2"),
+    all(target_arch = "aarch64", target_feature = "neon")
+)))]
 pub fn sqrt(x: f32) -> f32 {
     sqrt_soft(x)
 }
@@ -184,7 +187,13 @@ pub fn hypot(x: f32, y: f32) -> f32 {
 }
 
 /// Integer square root of the significand, then one rounding to 24 bits. Exact for every input.
-#[cfg(any(test, not(any(target_arch = "x86_64", target_arch = "aarch64"))))]
+#[cfg(any(
+    test,
+    not(any(
+        all(target_arch = "x86_64", target_feature = "sse2"),
+        all(target_arch = "aarch64", target_feature = "neon")
+    ))
+))]
 pub(crate) fn sqrt_soft(x: f32) -> f32 {
     const MANTISSA_MASK: u32 = 0x007f_ffff;
     const IMPLICIT_BIT: u32 = 0x0080_0000;
@@ -413,34 +422,43 @@ pub mod double {
 
 /// Square root of an `f64`, correctly rounded. Hardware where the target has a double-precision
 /// square root instruction; otherwise `sqrt64_soft`.
-#[cfg(target_arch = "x86_64")]
+#[cfg(all(target_arch = "x86_64", target_feature = "sse2"))]
 #[inline]
 #[allow(unsafe_code)]
 pub(crate) fn sqrt64(x: f64) -> f64 {
     use core::arch::x86_64::{_mm_cvtsd_f64, _mm_set_sd, _mm_sqrt_pd};
-    // SAFETY: SSE2 is part of the x86_64 baseline, so these intrinsics are always available.
+    // SAFETY: the build has the `sse2` feature on.
     unsafe { _mm_cvtsd_f64(_mm_sqrt_pd(_mm_set_sd(x))) }
 }
 
 /// Square root of an `f64`, correctly rounded.
-#[cfg(target_arch = "aarch64")]
+#[cfg(all(target_arch = "aarch64", target_feature = "neon"))]
 #[inline]
 #[allow(unsafe_code)]
 pub(crate) fn sqrt64(x: f64) -> f64 {
     use core::arch::aarch64::{vdup_n_f64, vget_lane_f64, vsqrt_f64};
-    // SAFETY: NEON is part of the aarch64 baseline, so these intrinsics are always available.
+    // SAFETY: the build has the `neon` feature on.
     unsafe { vget_lane_f64::<0>(vsqrt_f64(vdup_n_f64(x))) }
 }
 
 /// Square root of an `f64`, correctly rounded.
-#[cfg(not(any(target_arch = "x86_64", target_arch = "aarch64")))]
+#[cfg(not(any(
+    all(target_arch = "x86_64", target_feature = "sse2"),
+    all(target_arch = "aarch64", target_feature = "neon")
+)))]
 pub(crate) fn sqrt64(x: f64) -> f64 {
     sqrt64_soft(x)
 }
 
 /// Integer square root of the significand with 72 extra bits, then one rounding to 53 bits.
 /// Exact for every input.
-#[cfg(any(test, not(any(target_arch = "x86_64", target_arch = "aarch64"))))]
+#[cfg(any(
+    test,
+    not(any(
+        all(target_arch = "x86_64", target_feature = "sse2"),
+        all(target_arch = "aarch64", target_feature = "neon")
+    ))
+))]
 pub(crate) fn sqrt64_soft(x: f64) -> f64 {
     const MANTISSA_MASK: u64 = (1 << 52) - 1;
     const IMPLICIT_BIT: u64 = 1 << 52;

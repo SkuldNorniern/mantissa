@@ -22,6 +22,7 @@ assert_eq!(xs, [1.0, 2.0, 4.0]);
 - x86 and x86-64: AVX, AVX2 or AVX-512, picked when the program runs. SSE2 on older CPUs.
 - ARM64: NEON
 - others: what the build has turned on, such as `simd128` for wasm
+- soft-float builds: no vector code
 
 `sqrt`, `floor`, `ceil`, `round` and `trunc` are there too, 0.06 ns per `f32` on AVX-512 and 0.2 to 0.5 on SSE2.
 

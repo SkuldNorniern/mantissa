@@ -1,7 +1,10 @@
 //! Loops over slices. Each is built once for every x86 level in `cpu`, and the best one the CPU has
-//! is run.
+//! is run. Builds without SSE2 are soft-float or x87, and get the plain loops only.
 
-#[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+#[cfg(all(
+    any(target_arch = "x86", target_arch = "x86_64"),
+    target_feature = "sse2"
+))]
 mod cpu;
 pub mod double;
 pub mod single;
@@ -37,9 +40,9 @@ macro_rules! over_slices {
     ($num:ty; $($(#[$doc:meta])* $name:ident: $map:ident $(($($fast:tt)+))?;)*) => {$(
         $(#[$doc])*
         pub fn $name(xs: &mut [$num]) {
-            #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+            #[cfg(all(any(target_arch = "x86", target_arch = "x86_64"), target_feature = "sse2"))]
             levels::$name(super::cpu::level(), xs);
-            #[cfg(not(any(target_arch = "x86", target_arch = "x86_64")))]
+            #[cfg(not(all(any(target_arch = "x86", target_arch = "x86_64"), target_feature = "sse2")))]
             loops::$name(xs);
         }
     )*
@@ -49,7 +52,7 @@ macro_rules! over_slices {
                 super::$map(xs, $(super::$($fast)+,)? super::one::$name);
             })*
         }
-        #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+        #[cfg(all(any(target_arch = "x86", target_arch = "x86_64"), target_feature = "sse2"))]
         mod levels {
             use super::{super::cpu::Level, loops};
             $(#[allow(unsafe_code)]
@@ -91,7 +94,7 @@ macro_rules! over_slices {
                 run(&mut []);
             };
             $(check(stringify!($name), &$name, one::$name);
-            #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+            #[cfg(all(any(target_arch = "x86", target_arch = "x86_64"), target_feature = "sse2"))]
             super::cpu::each_level(|level| {
                 check(stringify!($name), &|xs| levels::$name(level, xs), one::$name);
             });)*
